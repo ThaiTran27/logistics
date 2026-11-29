@@ -11,9 +11,9 @@
   "lang": "vi-VN",
   "icons": [
     {
-      "src": "/icons.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
+      "src": "/logo.png",
+      "sizes": "200x200",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

@@ -2,6 +2,7 @@ function buildGoogleMapsEmbedUrl({
   origin,
   destination,
   waypoints = [],
+  center,
   point,
   query,
   zoom = 14,
@@ -12,6 +13,10 @@ function buildGoogleMapsEmbedUrl({
     const params = new URLSearchParams({ output: 'embed', saddr: origin, dirflg: 'd' });
     params.set('daddr', [...waypoints, destination].join(' to:'));
     params.set('z', String(zoom));
+    return `https://maps.google.com/maps?${params.toString()}`;
+  }
+  if (center) {
+    const params = new URLSearchParams({ output: 'embed', ll: center, z: String(zoom) });
     return `https://maps.google.com/maps?${params.toString()}`;
   }
   if (point) {
@@ -27,6 +32,7 @@ export function GoogleMapsEmbed({
   origin,
   destination,
   waypoints = [],
+  center,
   point,
   query,
   zoom = 14,
@@ -38,6 +44,7 @@ export function GoogleMapsEmbed({
     origin,
     destination,
     waypoints,
+    center,
     point,
     query,
     zoom,

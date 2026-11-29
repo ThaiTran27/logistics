@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  Mail, Lock, LogIn, ArrowLeft, Package, ShieldCheck, AlertCircle,
+  Mail, Lock, LogIn, ArrowLeft, ShieldCheck, AlertCircle,
   User, Phone, MapPin, UserPlus, Eye, EyeOff, Sparkles, Check, CheckCircle2
 } from 'lucide-react';
 import { apiFetch as fetch, API_URL } from '../../utils/apiFetch.js';
@@ -119,9 +119,11 @@ export default function DangNhap() {
 
           <div className="mb-6">
             <div className="flex items-center gap-3 mb-3">
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-blue-700 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-600/20">
-                <Package size={26} />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Smart Logistics"
+                className="h-12 w-12 rounded-2xl object-contain shadow-md shadow-blue-600/20"
+              />
               <div>
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                   {cheDoDangKy ? 'Đăng Ký Cửa Hàng' : 'Đăng Nhập'}

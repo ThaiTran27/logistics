@@ -1,22 +1,15 @@
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { MapContainer, Marker, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
 import { io } from 'socket.io-client';
 import * as XLSX from 'xlsx';
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
 import { Store, PackagePlus, ListOrdered, Wallet, LogOut, User, Phone, MapPin, DollarSign, Clock, Truck, CheckCircle, AlertCircle, PackageSearch, Scale, Calculator, Eye, X, Box, MapPinned, Printer, Camera, Zap, ShieldAlert, Navigation, Bell, FileSpreadsheet, Download, Upload, KeyRound, Webhook, Copy, RotateCw } from 'lucide-react';
 import Barcode from 'react-barcode';
 
-import iconMarkerUrl from 'leaflet/dist/images/marker-icon.png';
-import iconShadowUrl from 'leaflet/dist/images/marker-shadow.png';
 import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
+import GoogleMapPicker from '../../utils/GoogleMapPicker.jsx';
 import {
-  GOVAP_MAP_BOUNDS,
   GOVAP_MAP_CENTER,
-  GOVAP_WARDS,
-  isWithinGovapServiceArea,
-  MapTileLayer
+  isWithinGovapServiceArea
 } from '../../utils/govapMap.js';
 import { OrderStatusBadge, getOrderStatusLabel } from '../../utils/orderStatus.jsx';
 const BULK_ORDER_LIMIT = 500;
@@ -34,14 +27,6 @@ const normalizeImportHeader = (value) => String(value || '')
   .replace(/[\u0300-\u036f]/g, '')
   .replace(/đ/g, 'd')
   .replace(/[^a-z0-9]/g, '');
-
-const shopMarkerIcon = new L.Icon({
-  iconUrl: iconMarkerUrl,
-  shadowUrl: iconShadowUrl,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41]
-});
-
 
 function LiveTrackingMap({ route, driverLocation }) {
   const routePoints = [route?.pickup, route?.warehouse, route?.delivery]
@@ -69,81 +54,10 @@ function LiveTrackingMap({ route, driverLocation }) {
   );
 }
 
-function MapClickHandler({ onSelect, onOutside }) {
-  useMapEvents({
-    click: (event) => {
-      if (isWithinGovapServiceArea(event.latlng.lat, event.latlng.lng)) {
-        onSelect(event.latlng.lat, event.latlng.lng);
-      } else {
-        onOutside();
-      }
-    }
-  });
-  return null;
-}
-
-function GovapBoundaryOverlay() {
-  return <GeoJSON data={GOVAP_WARDS} style={{ color: '#2563eb', weight: 2, fillOpacity: 0.03 }} interactive={false} />;
-}
-
-function RecenterMap({ value }) {
-  const map = useMap();
-  useEffect(() => {
-    map.flyTo([value.lat, value.lng], 13, { duration: 1.2 });
-  }, [value.lat, value.lng, map]);
-  return null;
-}
-
 function ShopMapPicker({ value, onSelect }) {
   return (
-    <MapContainer center={[value.lat, value.lng]} zoom={13} maxBounds={GOVAP_MAP_BOUNDS} maxBoundsViscosity={1} scrollWheelZoom={true} className="h-64 w-full rounded-xl border border-slate-200">
-      <LocationMapTiles />
-      <GovapBoundaryOverlay />
-      <RecenterMap value={value} />
-      <MapClickHandler onSelect={onSelect} onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')} />
-      <Marker position={[value.lat, value.lng]} icon={shopMarkerIcon} />
-    </MapContainer>
+    <GoogleMapPicker value={value} onSelect={onSelect} onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')} />
   );
-}
-
-function LocationMapTiles() {
-  const [retryAttempt, setRetryAttempt] = useState(0);
-  const [tilesUnavailable, setTilesUnavailable] = useState(false);
-  return (
-    <>
-      <MapTileLayer
-        key={retryAttempt}
-        eventHandlers={{
-          tileload: () => setTilesUnavailable(false),
-          tileerror: () => setTilesUnavailable(true)
-        }}
-      />
-      {tilesUnavailable && (
-        <div className="leaflet-top leaflet-left pointer-events-none">
-          <div role="status" className="m-2 max-w-80 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-950 shadow">
-            <p>Không tải được bản đồ nội bộ. Hãy kiểm tra dịch vụ bản đồ Docker tại máy chủ.</p>
-            <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => { setTilesUnavailable(false); setRetryAttempt((current) => current + 1); }} className="pointer-events-auto rounded bg-white px-2 py-1 font-bold text-amber-950 ring-1 ring-amber-300 hover:bg-amber-100">Thử lại</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-function MapClickHandlerReceiver({ onSelect }) {
-  useMapEvents({
-    click: (event) => {
-      if (isWithinGovapServiceArea(event.latlng.lat, event.latlng.lng)) {
-        onSelect(event.latlng.lat, event.latlng.lng);
-      } else {
-        window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.');
-      }
-    }
-  });
-
-  return null;
 }
 
 export default function QuanLyDonHang() {
@@ -1374,26 +1288,14 @@ export default function QuanLyDonHang() {
                     </button>
                     {showProfileMap && (
                       <div className="mt-3 overflow-hidden rounded-xl">
-                        <MapContainer
-                          center={[
-                            profileLocationValid ? Number(shopProfile.shop_lat) : GOVAP_MAP_CENTER[0],
-                            profileLocationValid ? Number(shopProfile.shop_lng) : GOVAP_MAP_CENTER[1]
-                          ]}
-                          zoom={13}
-                          maxBounds={GOVAP_MAP_BOUNDS}
-                          maxBoundsViscosity={1}
-                          scrollWheelZoom
-                          className="h-64 w-full rounded-xl border border-slate-200"
-                        >
-                          <LocationMapTiles />
-                          <GovapBoundaryOverlay />
-                          <RecenterMap value={{
+                        <GoogleMapPicker
+                          value={{
                             lat: profileLocationValid ? Number(shopProfile.shop_lat) : GOVAP_MAP_CENTER[0],
                             lng: profileLocationValid ? Number(shopProfile.shop_lng) : GOVAP_MAP_CENTER[1]
-                          }} />
-                          <MapClickHandler onSelect={updateProfileLocationFromMap} onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')} />
-                          {profileLocationValid && <Marker position={[Number(shopProfile.shop_lat), Number(shopProfile.shop_lng)]} icon={shopMarkerIcon} />}
-                        </MapContainer>
+                          }}
+                          onSelect={updateProfileLocationFromMap}
+                          onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
+                        />
                       </div>
                     )}
                     {profileLocationValid && (
@@ -1956,23 +1858,21 @@ export default function QuanLyDonHang() {
 
                     {showReceiverMap && (
                       <div className="mt-4 rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 p-2">
-                        <p className="px-2 pb-2 text-sm font-semibold text-slate-700">Bấm trực tiếp vào vị trí giao trên bản đồ để chọn điểm.</p>
-                        <MapContainer center={[(form.receiver_lat ?? form.shop_lat ?? GOVAP_MAP_CENTER[0]), (form.receiver_lng ?? form.shop_lng ?? GOVAP_MAP_CENTER[1])]} zoom={13} maxBounds={GOVAP_MAP_BOUNDS} maxBoundsViscosity={1} scrollWheelZoom={true} className="h-64 w-full rounded-xl border border-slate-200">
-                          <LocationMapTiles />
-                          <GovapBoundaryOverlay />
-                          <RecenterMap value={{
+                        <p className="px-2 pb-2 text-sm font-semibold text-slate-700">Lấy tọa độ trên Google Maps rồi nhập bên dưới để chọn điểm giao.</p>
+                        <GoogleMapPicker
+                          value={{
                             lat: Number(form.receiver_lat ?? form.shop_lat ?? GOVAP_MAP_CENTER[0]),
                             lng: Number(form.receiver_lng ?? form.shop_lng ?? GOVAP_MAP_CENTER[1])
-                          }} />
-                          <Marker position={[(form.receiver_lat ?? form.shop_lat ?? GOVAP_MAP_CENTER[0]), (form.receiver_lng ?? form.shop_lng ?? GOVAP_MAP_CENTER[1])]} icon={shopMarkerIcon} />
-                          <MapClickHandlerReceiver onSelect={updateReceiverLocationFromMap} />
-                        </MapContainer>
+                          }}
+                          onSelect={updateReceiverLocationFromMap}
+                          onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
+                        />
                       </div>
                     )}
                   </div>
 
                   <p className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">
-                    Hệ thống chỉ nhận đơn trong 6 phường thuộc Gò Vấp. Nhập địa chỉ bằng chữ, sau đó ghim điểm lấy/giao trực tiếp trên bản đồ nội bộ.
+                    Hệ thống chỉ nhận đơn trong 6 phường thuộc Gò Vấp. Nhập địa chỉ bằng chữ, sau đó xác nhận tọa độ lấy/giao trên Google Maps.
                   </p>
 
                   <hr className="border-slate-100 my-2" />

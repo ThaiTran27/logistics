@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Package, User, Phone, Headphones, FileText, Calculator,
+  User, Phone, Headphones, FileText, Calculator,
   Search, Download, MapPin, Globe, CheckCircle, Menu, X,
   ArrowRight, ShieldCheck, ChevronUp, Sparkles, MessageSquare
 } from 'lucide-react';
@@ -155,9 +155,11 @@ export default function PublicLayout() {
         <div className="py-3 px-4 sm:px-8 lg:px-12 flex justify-between items-center max-w-7xl mx-auto w-full">
           {/* Logo */}
           <NavLink to="/" className="flex items-center gap-3 group">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-tr from-blue-700 via-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-blue-500/25 group-hover:shadow-blue-500/40 group-hover:scale-105 transition-all">
-              <Package size={24} className="transition-transform group-hover:rotate-6" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Smart Logistics"
+              className="h-11 w-11 rounded-2xl object-contain shadow-md shadow-blue-500/20 transition-transform group-hover:scale-105"
+            />
             <div className="flex flex-col">
               <div className="flex items-center gap-1.5">
                 <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-none">Smart<span className="text-blue-600">Logistics</span></span>
@@ -314,9 +316,11 @@ export default function PublicLayout() {
           {/* Brand info */}
           <div className="lg:col-span-5 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black">
-                <Package size={22} />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Smart Logistics"
+                className="h-10 w-10 rounded-xl object-contain"
+              />
               <h4 className="text-white font-black text-xl tracking-tight">Smart Logistics Vietnam</h4>
             </div>
             
