@@ -4,27 +4,11 @@ import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import QRCode from 'react-qr-code';
 import { io } from 'socket.io-client';
 import { MapPin, Package, PackageCheck, CheckCircle, XCircle, LogOut, Navigation, Wallet, UserCircle, Bike, Map as MapIcon, Send, CalendarOff, Camera, AlertTriangle, X, ShieldCheck, House, Banknote, Siren, Wifi, WifiOff, ScanLine, Route, Truck, MessageCircle } from 'lucide-react';
-import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
-import { GOVAP_MAP_CENTER, MapTileLayer } from '../../utils/govapMap.js';
+import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
 
-import iconMarkerUrl from 'leaflet/dist/images/marker-icon.png';
-import iconShadowUrl from 'leaflet/dist/images/marker-shadow.png';
 import DriverOrderChat from '../../Layouts/DriverOrderChat.jsx';
-const truckIcon = new L.Icon({
-  iconUrl: iconMarkerUrl,
-  shadowUrl: iconShadowUrl,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41]
-});
-const routeStopIcon = (sequence, mode) => new L.DivIcon({
-  className: 'route-stop-marker',
-  html: `<span style="display:grid;place-items:center;width:30px;height:30px;border:2px solid white;border-radius:50%;background:${mode === 'pickup' ? '#d97706' : '#2563eb'};color:white;font-weight:900;box-shadow:0 1px 5px #334155">${sequence}</span>`,
-  iconSize: [30, 30],
-  iconAnchor: [15, 15]
-});
+import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
 
 const tinhTongTienCanThu = (order) => Number(order?.cod_amount || 0)
   + (order?.fee_payer === 'receiver' ? Number(order?.shipping_fee || 0) : 0);
@@ -98,23 +82,6 @@ const socket = io(API_URL, {
   auth: { token: localStorage.getItem('access_token') }
 });
 
-function InvalidateMapSize() {
-  const map = useMap();
-  useEffect(() => {
-    const container = map.getContainer();
-    const invalidate = () => window.requestAnimationFrame(() => map.invalidateSize({ pan: false }));
-    const timer = window.setTimeout(invalidate, 150);
-    const observer = new ResizeObserver(invalidate);
-    observer.observe(container);
-    window.addEventListener('resize', invalidate);
-    return () => {
-      window.clearTimeout(timer);
-      observer.disconnect();
-      window.removeEventListener('resize', invalidate);
-    };
-  }, [map]);
-  return null;
-}
 
 function LinehaulDriverApp({ disabled = false }) {
   if (disabled) {
@@ -331,12 +298,13 @@ function LinehaulDriverAppContent() {
                 <div className="rounded-xl bg-indigo-50 p-4"><p className="text-xs font-black uppercase text-indigo-600">Kho nhận hàng</p><p className="mt-1 font-bold text-indigo-950">{activeTrip.destination_warehouse_name}</p><p className="mt-1 text-sm text-indigo-800">{activeTrip.destination_warehouse_address || 'Chưa có địa chỉ kho'}</p>{destinationCoordinates && <p className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-indigo-700"><MapPin size={14} /> {destinationCoordinates[0].toFixed(5)}, {destinationCoordinates[1].toFixed(5)}</p>}</div>
               </div>
               {destinationCoordinates && <div className="relative z-0 isolate overflow-hidden rounded-xl border border-slate-200">
-                <MapContainer key={activeTrip.id} center={currentCoordinates || destinationCoordinates} zoom={currentCoordinates ? 11 : 13} scrollWheelZoom={false} className="relative z-0 h-56 w-full rounded-xl sm:h-64">
-                  <InvalidateMapSize />
-                  <MapTileLayer />
-                  <Marker position={destinationCoordinates} icon={truckIcon}><Popup>{activeTrip.destination_warehouse_name}</Popup></Marker>
-                  {currentCoordinates && <><Marker position={currentCoordinates} icon={truckIcon}><Popup>Vị trí xe hiện tại</Popup></Marker><Polyline positions={[currentCoordinates, destinationCoordinates]} pathOptions={{ color: '#4f46e5', weight: 4, dashArray: '8 8' }} /></>}
-                </MapContainer>
+                <GoogleMapsEmbed
+                  origin={currentCoordinates ? `${currentCoordinates[0]},${currentCoordinates[1]}` : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`}
+                  destination={`${destinationCoordinates[0]},${destinationCoordinates[1]}`}
+                  zoom={12}
+                  className="h-56 w-full rounded-xl sm:h-64"
+                  title="Google Maps chuyến liên kho"
+                />
                 <p className="bg-white px-3 py-2 text-xs text-slate-500">{currentCoordinates ? 'Đường thẳng tham khảo giữa vị trí xe và kho đích; mở bản đồ để xem tuyến đường.' : 'Vị trí kho đích; cần bật GPS để xem vị trí xe trên bản đồ.'}</p>
               </div>}
               <div className="rounded-xl bg-slate-50 p-4">
@@ -407,11 +375,12 @@ function MotorcycleDriverApp() {
   const [viTriHienTai, setViTriHienTai] = useState({ lat: GOVAP_MAP_CENTER[0], lng: GOVAP_MAP_CENTER[1] });
   const [routeInfo, setRouteInfo] = useState(null);
   const [routeRequestResult, setRouteRequestResult] = useState(null);
-  const [driverRouteGeometry, setDriverRouteGeometry] = useState(null);
   const [driverRoute, setDriverRoute] = useState({});
   const [routeLoadError, setRouteLoadError] = useState('');
   const [routeReorderBusy, setRouteReorderBusy] = useState(false);
   const [draggedStopId, setDraggedStopId] = useState(null);
+  const [gpsMapError, setGpsMapError] = useState('');
+  const [nationwideMap, setNationwideMap] = useState(false);
   
   // State cho form nghỉ phép
   const [lyDoNghi, setLyDoNghi] = useState('');
@@ -531,7 +500,6 @@ function MotorcycleDriverApp() {
   const currentRouteResult = routeRequestResult?.key === routeRequestKey ? routeRequestResult : null;
   const directions = currentRouteResult?.directions || null;
   const directionsError = currentRouteResult?.error || '';
-  const routeGeometry = directions?.geometry?.coordinates?.map(([lng, lat]) => [lat, lng]) || [];
 
   useEffect(() => {
     Promise.all(['PICKUP', 'DELIVERY'].map(async (group) => {
@@ -1430,35 +1398,6 @@ function MotorcycleDriverApp() {
   const activeDriverRoute = driverRoute[routeMode] || {};
   const routeStops = useMemo(() => activeDriverRoute.stops || [], [activeDriverRoute.stops]);
   const nextRouteStop = activeDriverRoute.next_stop || routeStops[0] || null;
-  const routeGeometryKey = `${routeMode}:${routeStops.map((stop) => stop.stop_ids?.[0]).join(',')}`;
-  useEffect(() => {
-    if (!routeStops.length) return undefined;
-    const destination = routeStops[routeStops.length - 1];
-    const via = routeStops.slice(0, -1)
-      .map((stop) => `${stop.lat},${stop.lng}`).join('|');
-    const query = new URLSearchParams({
-      from: `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`,
-      to: `${destination.lat},${destination.lng}`
-    });
-    if (via) query.set('via', via);
-    const controller = new AbortController();
-    fetch(`${API_URL}/api/map/route?${query}`, { signal: controller.signal })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải tuyến đường OSRM.');
-        setDriverRouteGeometry({
-          key: routeGeometryKey,
-          positions: result.data.geometry.coordinates.map(([lng, lat]) => [lat, lng])
-        });
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
-          setDriverRouteGeometry({ key: routeGeometryKey, positions: [] });
-          console.error('Không thể tải hình học tuyến:', error);
-        }
-      });
-    return () => controller.abort();
-  }, [routeGeometryKey, routeStops]);
   const nextMission = donDangChay
     .map((order) => {
       const target = isPickupDriver
@@ -1583,25 +1522,28 @@ function MotorcycleDriverApp() {
                 <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{isPickupDriver ? 'Lấy hàng / trung chuyển' : 'Giao hàng'}</span>
               </div>
               <div className="relative z-0 isolate h-56 w-full overflow-hidden rounded-2xl sm:h-64">
-              <MapContainer
-                center={[Number.isFinite(originLat) ? originLat : Number(routeStops[0]?.lat || GOVAP_MAP_CENTER[0]), Number.isFinite(originLng) ? originLng : Number(routeStops[0]?.lng || GOVAP_MAP_CENTER[1])]}
-                zoom={15}
-                scrollWheelZoom
-                className="relative z-0 h-full w-full rounded-2xl border border-slate-200"
-              >
-                <InvalidateMapSize />
-                <MapTileLayer />
-                {driverRouteGeometry?.key === routeGeometryKey && driverRouteGeometry.positions.length > 1
-                  && <Polyline positions={driverRouteGeometry.positions} pathOptions={{ color: isPickupDriver ? '#d97706' : '#2563eb', weight: 5 }} />}
-                {routeGeometry.length > 1 && <Polyline positions={routeGeometry} pathOptions={{ color: '#2563eb', weight: 5 }} />}
-                {routeStops.map((stop, index) => (
-                  <Marker key={`route-stop-${stop.stop_ids[0]}`} position={[Number(stop.lat), Number(stop.lng)]} icon={routeStopIcon(index + 1, routeMode)}>
-                    <Popup><strong>Điểm {index + 1}</strong><br />{(stop.tracking_codes || []).join(', ')}<br />{stop.address}</Popup>
-                  </Marker>
-                ))}
-                {Number.isFinite(originLat) && Number.isFinite(originLng) && <Marker position={[originLat, originLng]} icon={truckIcon}><Popup>Điểm đi</Popup></Marker>}
-                {Number.isFinite(destinationLat) && Number.isFinite(destinationLng) && <Marker position={[destinationLat, destinationLng]} icon={truckIcon}><Popup>Điểm đến</Popup></Marker>}
-              </MapContainer>
+              {(() => {
+                const origin = Number.isFinite(originLat) && Number.isFinite(originLng)
+                  ? `${originLat},${originLng}`
+                  : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+                const destination = Number.isFinite(destinationLat) && Number.isFinite(destinationLng)
+                  ? `${destinationLat},${destinationLng}`
+                  : origin;
+                const waypoints = routeStops
+                  .filter((stop) => stop.lat && stop.lng)
+                  .filter((stop) => `${stop.lat},${stop.lng}` !== destination)
+                  .slice(0, 8)
+                  .map((stop) => `${stop.lat},${stop.lng}`);
+                return (
+                  <GoogleMapsEmbed
+                    origin={origin}
+                    destination={destination}
+                    waypoints={waypoints}
+                    zoom={14}
+                    title="Google Maps lộ trình tài xế"
+                  />
+                );
+              })()}
               </div>
               <div className="mt-3 space-y-2">
                 <div className="rounded-xl bg-white p-3">
@@ -1683,8 +1625,8 @@ function MotorcycleDriverApp() {
                   <button type="button" onClick={() => setTabHienTai('thu-gom')} className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}>Mở nhiệm vụ</button>
                 </div> : <p className="mt-3 text-sm text-slate-600">Chưa có nhiệm vụ đang chờ. Hệ thống sẽ cập nhật khi Điều phối giao đơn.</p>}
               </section>
-              <button type="button" onClick={() => setShowSos(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 p-4 font-black text-white shadow-md shadow-rose-600/20"><Siren size={19} /> SOS · Báo sự cố khẩn cấp</button>
-              <button type="button" onClick={() => setTabHienTai('bando')} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 shadow-sm"><MapIcon size={17} /> Mở bản đồ vị trí GPS</button>
+              <button type="button" onClick={() => setShowSos(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 p-4 font-black text-white shadow-md"><Siren size={19} /> SOS · Báo sự cố khẩn cấp</button>
+              <button type="button" onClick={() => { setNationwideMap(false); setTabHienTai('bando'); }} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 shadow-sm"><MapIcon size={17} /> Mở bản đồ vị trí GPS</button>
             </div>
           )}
 
@@ -1831,13 +1773,121 @@ function MotorcycleDriverApp() {
           )}
 
           {tabHienTai === 'bando' && (
-            <div className="relative z-0 isolate flex h-[calc(100vh-220px)] w-full flex-col">
-              <div className="p-3 bg-blue-50 border-b border-blue-100 text-center text-xs font-bold text-blue-700">🛰️ GPS đang đồng bộ liên tục.</div>
-              <MapContainer center={[viTriHienTai.lat, viTriHienTai.lng]} zoom={15} style={{ flex: 1, width: '100%' }}>
-                <InvalidateMapSize />
-                <MapTileLayer />
-                <Marker position={[viTriHienTai.lat, viTriHienTai.lng]} icon={truckIcon}><Popup><div className="font-bold">Bạn đang ở đây</div></Popup></Marker>
-              </MapContainer>
+            <div className="relative z-0 isolate flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100">
+              <div className={`flex items-center justify-center gap-2 border-b px-3 py-2.5 text-xs font-bold ${driverTheme.mission}`}>
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                GPS đang đồng bộ liên tục
+              </div>
+              <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
+                {(() => {
+                  const nextStop = nextRouteStop || routeStops.find((stop) => stop.lat && stop.lng);
+                  const origin = `${viTriHienTai.lat},${viTriHienTai.lng}`;
+                  const destination = nextStop?.lat && nextStop?.lng
+                    ? `${nextStop.lat},${nextStop.lng}`
+                    : (routeDestination?.lat && routeDestination?.lng
+                      ? `${routeDestination.lat},${routeDestination.lng}`
+                      : diemDen);
+                  const waypoints = routeStops
+                    .filter((stop) => stop.lat && stop.lng)
+                    .filter((stop) => `${stop.lat},${stop.lng}` !== destination)
+                    .slice(0, 8)
+                    .map((stop) => `${stop.lat},${stop.lng}`);
+
+                  return (
+                    <GoogleMapsEmbed
+                      key={`${nationwideMap}-${origin}-${destination}-${waypoints.join('|')}`}
+                      origin={origin}
+                      destination={destination}
+                      waypoints={waypoints}
+                      nationwide={nationwideMap}
+                      zoom={14}
+                      className="absolute inset-0 h-full w-full border-0"
+                      title="Google Maps - bản đồ tài xế"
+                    />
+                  );
+                })()}
+                {!nationwideMap && (
+                  <div className="absolute left-3 right-16 top-3 z-[500] rounded-2xl border border-white/80 bg-white/95 p-3 shadow-xl backdrop-blur-md">
+                    <div className="flex items-start gap-2">
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={15} /></span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Điểm đi</p>
+                        <p className="truncate text-xs font-bold text-slate-800">{diemDi}</p>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex items-start gap-2">
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-100 text-blue-700"><MapPin size={15} /></span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Điểm đến</p>
+                        <p className="truncate text-xs font-bold text-slate-800">{nextRouteStop?.address || diemDen}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className="absolute right-3 bottom-5 z-[500] flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNationwideMap(true)}
+                    className="grid h-12 w-12 place-items-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-xl"
+                    aria-label="Xem toàn quốc"
+                    title="Xem toàn quốc"
+                  >
+                    <MapIcon size={21} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!navigator.geolocation) {
+                        setGpsMapError('Trình duyệt không hỗ trợ định vị.');
+                        return;
+                      }
+                      navigator.geolocation.getCurrentPosition(
+                        (position) => {
+                          const location = {
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude
+                          };
+                          setGpsMapError('');
+                          setViTriHienTai(location);
+                          setNationwideMap(false);
+                          socket.emit('driver_update_location', {
+                            shipper_id: Number(driverId),
+                            lat: location.lat,
+                            lng: location.lng
+                          });
+                        },
+                        (error) => setGpsMapError(error.code === 1
+                          ? 'Bạn chưa cho phép truy cập vị trí.'
+                          : 'Không thể xác định vị trí hiện tại.'),
+                        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+                      );
+                    }}
+                    className="grid h-12 w-12 place-items-center rounded-2xl border border-slate-200 bg-white text-blue-700 shadow-xl"
+                    aria-label="Vị trí của tôi"
+                    title="Vị trí của tôi"
+                  >
+                    <Navigation size={21} />
+                  </button>
+                </div>
+                <a
+                  href={nationwideMap
+                    ? 'https://www.google.com/maps?q=Vietnam'
+                    : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${viTriHienTai.lat},${viTriHienTai.lng}`)}&destination=${encodeURIComponent(nextRouteStop?.lat && nextRouteStop?.lng ? `${nextRouteStop.lat},${nextRouteStop.lng}` : (routeDestination?.lat && routeDestination?.lng ? `${routeDestination.lat},${routeDestination.lng}` : diemDen))}&travelmode=driving`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="absolute bottom-5 left-3 z-[500] flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-xl"
+                >
+                  <Navigation size={15} /> Mở Google Maps
+                </a>
+              </div>
+              {gpsMapError && (
+                <div role="alert" className="absolute bottom-16 left-3 right-16 z-[500] rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 shadow-lg">
+                  {gpsMapError}
+                </div>
+              )}
             </div>
           )}
 

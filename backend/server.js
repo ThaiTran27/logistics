@@ -26,6 +26,7 @@ const {
 } = require('./services/orderStateMachine');
 const { reviewShopRedeliveryRequest } = require('./services/shopRedelivery');
 const { shopOrderScope } = require('./services/shopOrderScope');
+const { getConfiguredChatAiReply } = require('./services/chatAi');
 const {
   createDriverRemittance,
   receiveDriverRemittance,
@@ -2417,93 +2418,7 @@ app.put('/api/chat/sessions/:id/close', requireChatAgent, (req, res) => {
   });
 });
 
-const normalizeChatText = (value) => String(value || '')
-  .toLocaleLowerCase('vi')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .replace(/đ/g, 'd');
-
-function getLocalChatReply(message) {
-  const normalized = normalizeChatText(message);
-  const trackingCode = message.match(/\bVTP[A-F0-9]{10}VN\b/i)?.[0];
-  if (trackingCode) return { trackingCode };
-  if (/\b(chao|xin chao|hello|hi)\b/.test(normalized)) {
-    return { reply: 'Xin chào! Mình có thể giúp bạn tra cứu vận đơn, hướng dẫn gửi hàng, giải thích trạng thái đơn, COD và cước phí. Bạn đang cần hỗ trợ nội dung nào?' };
-  }
-  if (/\b(gia cuoc|cuoc|phi ship|phi van chuyen|bao gia)\b/.test(normalized)) {
-    return { reply: 'Cước phí phụ thuộc vào điểm lấy/giao, loại xe, trọng lượng/kích thước và dịch vụ đi kèm. Bạn hãy vào mục Bảng giá hoặc gửi điểm gửi, điểm nhận và cân nặng để được hướng dẫn ước tính.' };
-  }
-  if (/\b(bao lau|thoi gian giao|may ngay|khi nao giao|giao hang mat bao lau)\b/.test(normalized)) {
-    return { reply: 'Thời gian giao phụ thuộc tuyến đường và trạng thái vận đơn. Gửi mình mã vận đơn bắt đầu bằng VTP...VN, mình sẽ tra cứu trạng thái hiện tại.' };
-  }
-  if (/\b(gui hang|cach gui|tao don|dong goi|lay hang)\b/.test(normalized)) {
-    return { reply: 'Để gửi hàng, bạn tạo đơn trên cổng Shop, nhập thông tin người nhận và kiện hàng, chọn bên trả cước rồi đóng gói chắc chắn. Điều phối sẽ phân công tài xế đến lấy; bạn có thể theo dõi bằng mã vận đơn.' };
-  }
-  if (/\b(cod|thu ho|tien thu ho|doi soat)\b/.test(normalized)) {
-    return { reply: 'COD là khoản tài xế thu từ người nhận theo thông tin đơn. Shop có thể theo dõi đối soát trên hệ thống; nếu bạn cần tra một đơn cụ thể, hãy gửi mã vận đơn (không gửi mật khẩu hoặc thông tin đăng nhập).' };
-  }
-  if (/\b(hoan hang|giao that bai|khong nhan|tu choi nhan)\b/.test(normalized)) {
-    return { reply: 'Khi giao thất bại, hệ thống ghi nhận lý do và bằng chứng giao hàng, sau đó đơn được chuyển sang quy trình hoàn. Shop có thể kiểm tra chi tiết trong danh sách đơn và liên hệ CSKH nếu muốn yêu cầu giao lại.' };
-  }
-  if (/\b(lien he|nhan vien|ho tro|gap nguoi)\b/.test(normalized)) {
-    return { reply: 'Bạn có thể chọn “Gặp nhân viên CSKH” ở màn hình chọn kênh chat để vào hàng chờ hỗ trợ trực tiếp.' };
-  }
-  return {
-    reply: 'Mình chưa hiểu rõ câu hỏi. Bạn có thể hỏi về tra cứu vận đơn, cước phí, thời gian giao, cách gửi hàng, COD hoặc hàng hoàn. Nếu cần người hỗ trợ, hãy chọn “Gặp nhân viên CSKH”.'
-  };
-}
-
-async function getConfiguredChatAiReply(message, history) {
-  const apiKey = process.env.CHAT_AI_API_KEY;
-  if (!apiKey) return null;
-
-  const baseUrl = (process.env.CHAT_AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-  const model = process.env.CHAT_AI_MODEL || 'gpt-4o-mini';
-  let endpoint;
-  try {
-    endpoint = new URL(`${baseUrl}/chat/completions`);
-  } catch {
-    throw new Error('CHAT_AI_BASE_URL không phải URL hợp lệ.');
-  }
-  if (!['https:', 'http:'].includes(endpoint.protocol)) {
-    throw new Error('CHAT_AI_BASE_URL phải sử dụng HTTP hoặc HTTPS.');
-  }
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.4,
-      max_tokens: 500,
-      messages: [
-        {
-          role: 'system',
-          content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ.'
-        },
-        ...history.map((item) => ({
-          role: item.sender_type === 'bot' ? 'assistant' : 'user',
-          content: item.message
-        })),
-        { role: 'user', content: message }
-      ]
-    }),
-    signal: AbortSignal.timeout(20000)
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    console.error('Nhà cung cấp chatbot trả lỗi:', response.status, result?.error?.message || 'No response body');
-    throw new Error('Dịch vụ AI đang bận hoặc chưa cấu hình đúng. Vui lòng thử lại hoặc chọn CSKH.');
-  }
-  const reply = result?.choices?.[0]?.message?.content;
-  if (typeof reply !== 'string' || !reply.trim()) {
-    throw new Error('Dịch vụ AI chưa trả về câu trả lời. Vui lòng thử lại.');
-  }
-  return reply.trim().slice(0, 4000);
-}
+const getChatTrackingCode = (message) => message.match(/\bVTP[A-F0-9]{10}VN\b/i)?.[0];
 
 app.post('/api/chat/ai', (req, res) => {
   const sessionId = Number(req.body.session_id);
@@ -2526,9 +2441,9 @@ app.post('/api/chat/ai', (req, res) => {
       async (historyErr, historyRows) => {
         if (historyErr) return res.status(500).json({ success: false, message: 'Không thể tải ngữ cảnh cuộc trò chuyện.' });
         const history = historyRows.reverse();
-        const localAnswer = getLocalChatReply(message);
-        if (localAnswer.trackingCode) {
-          db.query('SELECT tracking_code, status FROM orders WHERE tracking_code = ? LIMIT 1', [localAnswer.trackingCode], (orderErr, orders) => {
+        const trackingCode = getChatTrackingCode(message);
+        if (trackingCode) {
+          db.query('SELECT tracking_code, status FROM orders WHERE tracking_code = ? LIMIT 1', [trackingCode], (orderErr, orders) => {
             if (orderErr) return res.status(500).json({ success: false, message: 'Không thể tra cứu vận đơn lúc này.' });
             const statusLabels = {
               pending: 'chờ lấy hàng', picking: 'tài xế đang đến lấy hàng', picked_up: 'đã lấy hàng',
@@ -2539,22 +2454,30 @@ app.post('/api/chat/ai', (req, res) => {
             };
             const orderReply = orders.length
               ? `Vận đơn ${orders[0].tracking_code} hiện ${statusLabels[orders[0].status] || orders[0].status}. Bạn có thể xem chi tiết tại mục Tra cứu vận đơn.`
-              : `Mình chưa tìm thấy vận đơn ${localAnswer.trackingCode}. Bạn vui lòng kiểm tra lại mã vận đơn.`;
+              : `Mình chưa tìm thấy vận đơn ${trackingCode}. Bạn vui lòng kiểm tra lại mã vận đơn.`;
             saveChatExchange(orderReply);
           });
           return;
         }
+        if (!process.env.CHAT_AI_API_KEY?.trim()) {
+          return res.status(503).json({
+            success: false,
+            code: 'CHAT_AI_NOT_CONFIGURED',
+            message: 'Trợ lý AI chưa được cấu hình. Vui lòng liên hệ quản trị viên hoặc chọn kênh CSKH.'
+          });
+        }
         let reply;
         try {
           const aiReply = await getConfiguredChatAiReply(message, history);
-          if (aiReply) {
-            reply = aiReply;
-          } else {
-            reply = localAnswer.reply;
-          }
+          reply = aiReply;
         } catch (aiError) {
           console.error('Không thể tạo câu trả lời chatbot:', aiError);
-          return res.status(502).json({ success: false, message: aiError.message || 'Chatbot tạm thời không khả dụng.' });
+          const notConfigured = aiError.code === 'CHAT_AI_NOT_CONFIGURED';
+          return res.status(notConfigured ? 503 : 502).json({
+            success: false,
+            code: notConfigured ? 'CHAT_AI_NOT_CONFIGURED' : 'CHAT_AI_PROVIDER_ERROR',
+            message: aiError.message || 'Chatbot tạm thời không khả dụng.'
+          });
         }
 
         saveChatExchange(reply);

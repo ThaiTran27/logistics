@@ -1,14 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { MapContainer, CircleMarker, Popup } from 'react-leaflet';
-import { GOVAP_MAP_CENTER, MapTileLayer } from '../../utils/govapMap.js';
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { 
-  BarChart3, TrendingUp, Package, Truck, Wallet, 
-  FileText, CheckCircle, AlertCircle, LogOut, 
+  BarChart3, TrendingUp, Package, Truck,
+  FileText, CheckCircle, LogOut,
   Activity, Users, Clock, XCircle, Calendar, MapPin, Filter
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
 
 export default function DashboardGiamDoc() {
   // State hiển thị sau khi lọc
@@ -165,7 +164,6 @@ export default function DashboardGiamDoc() {
   ];
   const totalOutcomeOrders = thongKeHienThi.completed_orders + thongKeHienThi.failed_orders;
 
-  const maxHeatmapOrders = Math.max(...matDoDonHang.map((item) => Number(item.order_count) || 0), 1);
   const heatmapPoints = matDoDonHang.filter((item) => (
     item.lat !== null && item.lat !== undefined
     && item.lng !== null && item.lng !== undefined
@@ -452,22 +450,12 @@ export default function DashboardGiamDoc() {
                 <p className="mt-1 text-sm font-medium text-slate-500">Vị trí được tổng hợp từ tọa độ giao hàng thực tế; vòng tròn lớn và đậm biểu thị nhiều đơn hơn.</p>
               </div>
               {heatmapPoints.length > 0 ? (
-                <MapContainer center={GOVAP_MAP_CENTER} zoom={13} scrollWheelZoom={false} className="h-[420px] w-full rounded-2xl">
-                  <MapTileLayer />
-                  {heatmapPoints.map((item) => {
-                    const intensity = Math.min(Number(item.order_count) / maxHeatmapOrders, 1);
-                    return (
-                      <CircleMarker
-                        key={`${item.district}-${item.lat}-${item.lng}`}
-                        center={[Number(item.lat), Number(item.lng)]}
-                        radius={8 + intensity * 22}
-                        pathOptions={{ color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 0.2 + intensity * 0.55, weight: 2 }}
-                      >
-                        <Popup>{item.district || 'Chưa phân khu'}: {Number(item.order_count).toLocaleString()} đơn</Popup>
-                      </CircleMarker>
-                    );
-                  })}
-                </MapContainer>
+                <GoogleMapsEmbed
+                  point={`${heatmapPoints[0].lat},${heatmapPoints[0].lng}`}
+                  zoom={13}
+                  className="h-[420px] w-full rounded-2xl border-0"
+                  title="Bản đồ mật độ đơn hàng"
+                />
               ) : (
                 <div className="flex h-48 items-center justify-center rounded-2xl bg-slate-50 text-sm font-medium text-slate-500">
                   Chưa có đơn hàng có tọa độ giao hàng trong bộ lọc này.

@@ -1,30 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
-import L from 'leaflet';
 import {
   AlertTriangle, CheckCircle, Clock, MapPin, Package, RefreshCw, Search,
   Settings2, Truck, Users, X, Zap
 } from 'lucide-react';
 import {
-  GOVAP_MAP_CENTER, GOVAP_WARDS, MapTileLayer, findGovapWard
+  GOVAP_MAP_CENTER, GOVAP_WARDS, findGovapWard
 } from '../../utils/govapMap.js';
 import { isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import { apiFetch as fetch } from '../../utils/apiFetch.js';
-import markerUrl from 'leaflet/dist/images/marker-icon.png';
-import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png';
+import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
 
-const markerIcon = new L.Icon({
-  iconUrl: markerUrl,
-  shadowUrl: markerShadowUrl,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41]
-});
-const routeMarkerIcon = (sequence, mode) => new L.DivIcon({
-  className: 'dispatcher-route-marker',
-  html: `<span style="display:grid;place-items:center;width:28px;height:28px;border:2px solid white;border-radius:50%;background:${mode === 'pickup' ? '#d97706' : '#2563eb'};color:white;font-weight:900">${sequence}</span>`,
-  iconSize: [28, 28],
-  iconAnchor: [14, 14]
-});
 
 const normalizeArea = (value) => String(value || '')
   .toLocaleLowerCase('vi')
@@ -60,23 +45,6 @@ const orderQueue = {
   }
 };
 
-function InvalidateMapSize() {
-  const map = useMap();
-  useEffect(() => {
-    const container = map.getContainer();
-    const invalidate = () => window.requestAnimationFrame(() => map.invalidateSize({ pan: false }));
-    const timer = window.setTimeout(invalidate, 150);
-    const observer = new ResizeObserver(invalidate);
-    observer.observe(container);
-    window.addEventListener('resize', invalidate);
-    return () => {
-      window.clearTimeout(timer);
-      observer.disconnect();
-      window.removeEventListener('resize', invalidate);
-    };
-  }, [map]);
-  return null;
-}
 
 function getOrderWard(order, taskType) {
   const isPickup = taskType !== 'delivery';
@@ -171,7 +139,6 @@ export default function DispatcherRouteBoard({
   const [selectedDriverRoute, setSelectedDriverRoute] = useState(null);
   const [routeActionBusy, setRouteActionBusy] = useState(false);
   const [routeActionError, setRouteActionError] = useState('');
-  const [dispatcherRouteGeometry, setDispatcherRouteGeometry] = useState(null);
   const [now, setNow] = useState(0);
 
   useEffect(() => {
@@ -243,38 +210,6 @@ export default function DispatcherRouteBoard({
     }
   };
 
-  useEffect(() => {
-    const routeStops = selectedDriverRoute?.stops || [];
-    if (routeStops.length === 0) return undefined;
-    const routeGeometryKey = `${selectedRouteDriver}:${selectedDriverRoute.mode}:${routeStops.map((stop) => stop.stop_ids?.[0]).join(',')}`;
-    const finalStop = routeStops[routeStops.length - 1];
-    const selectedPosition = positions[selectedRouteDriver];
-    const start = selectedPosition
-      && Number.isFinite(Number(selectedPosition.lat))
-      && Number.isFinite(Number(selectedPosition.lng))
-      ? `${selectedPosition.lat},${selectedPosition.lng}`
-      : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
-    const query = new URLSearchParams({
-      from: start,
-      to: `${finalStop.lat},${finalStop.lng}`
-    });
-    const waypoints = routeStops.slice(0, -1).map((stop) => `${stop.lat},${stop.lng}`).join('|');
-    if (waypoints) query.set('via', waypoints);
-    const controller = new AbortController();
-    fetch(`/api/map/route?${query}`, { signal: controller.signal })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || 'Không tải được hình học tuyến.');
-        setDispatcherRouteGeometry({
-          key: routeGeometryKey,
-          positions: result.data.geometry.coordinates.map(([lng, lat]) => [lat, lng])
-        });
-      })
-      .catch((geometryError) => {
-        if (geometryError.name !== 'AbortError') setDispatcherRouteGeometry({ key: routeGeometryKey, positions: [] });
-      });
-    return () => controller.abort();
-  }, [selectedDriverRoute, selectedRouteDriver, positions]);
 
   const queueItems = useMemo(() => {
     const queue = queueTab === 'sla'
@@ -671,39 +606,29 @@ export default function DispatcherRouteBoard({
               <MapPin size={19} className="text-emerald-800" />
             </div>
             <div className="relative z-0 isolate h-64 w-full overflow-hidden rounded-xl">
-              <MapContainer center={GOVAP_MAP_CENTER} zoom={12} style={{ width: '100%', height: '100%' }} className="relative z-0 isolate">
-                <InvalidateMapSize />
-                <MapTileLayer />
-                {dispatcherRouteGeometry?.key === `${selectedRouteDriver}:${selectedDriverRoute?.mode}:${(selectedDriverRoute?.stops || []).map((stop) => stop.stop_ids?.[0]).join(',')}`
-                  && dispatcherRouteGeometry.positions.length > 1
-                  && <Polyline positions={dispatcherRouteGeometry.positions} pathOptions={{ color: selectedDriverRoute?.mode === 'pickup' ? '#d97706' : '#2563eb', weight: 5 }} />}
-                {(selectedDriverRoute?.stops || []).map((stop, index) => (
-                  <Marker key={`route-${stop.stop_ids[0]}`} position={[Number(stop.lat), Number(stop.lng)]} icon={routeMarkerIcon(index + 1, selectedDriverRoute.mode)}>
-                    <Popup><strong>Điểm {index + 1}</strong><br />{(stop.tracking_codes || []).join(', ')}<br />{stop.address}</Popup>
-                  </Marker>
-                ))}
-                {drivers.map((driver) => {
-                  const position = positions[driver.id];
-                  if (!position || !Number.isFinite(Number(position.lat)) || !Number.isFinite(Number(position.lng))) return null;
-                  return (
-                    <Marker key={`driver-${driver.id}`} position={[Number(position.lat), Number(position.lng)]} icon={markerIcon}>
-                      <Popup><strong>{driver.full_name}</strong><br />Tài xế · cập nhật {new Date(position.timestamp).toLocaleTimeString('vi-VN')}</Popup>
-                    </Marker>
-                  );
-                })}
-                {queueItems.slice(0, 15).map((order) => {
-                  const taskType = orderQueue[queueTab].taskType || getTaskForOrder(order);
-                  const isPickup = taskType !== 'delivery';
-                  const lat = Number(isPickup ? order.shop_lat : order.receiver_lat);
-                  const lng = Number(isPickup ? order.shop_lng : order.receiver_lng);
-                  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-                  return (
-                    <Marker key={`order-${order.id}`} position={[lat, lng]} icon={markerIcon}>
-                      <Popup><strong>{order.tracking_code}</strong><br />{isPickup ? 'Điểm lấy hàng' : 'Điểm giao hàng'}<br />{isPickup ? getPickupAddress(order).address : order.receiver_address}</Popup>
-                    </Marker>
-                  );
-                })}
-              </MapContainer>
+              {(() => {
+                const stops = selectedDriverRoute?.stops || [];
+                const position = positions[selectedRouteDriver];
+                const origin = stops[0]?.lat && stops[0]?.lng
+                  ? `${stops[0].lat},${stops[0].lng}`
+                  : position
+                    ? `${position.lat},${position.lng}`
+                    : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+                const destinationStop = stops[stops.length - 1];
+                const destination = destinationStop?.lat && destinationStop?.lng
+                  ? `${destinationStop.lat},${destinationStop.lng}`
+                  : origin;
+                const waypoints = stops.slice(1, -1).filter((stop) => stop.lat && stop.lng).map((stop) => `${stop.lat},${stop.lng}`);
+                return (
+                  <GoogleMapsEmbed
+                    origin={origin}
+                    destination={destination}
+                    waypoints={waypoints}
+                    zoom={12}
+                    title="Bản đồ tác nghiệp điều phối"
+                  />
+                );
+              })()}
             </div>
           </section>
         </aside>

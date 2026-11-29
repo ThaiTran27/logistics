@@ -65,6 +65,9 @@ function localizeResponseErrors(response) {
     if (response.status === 401) {
       return { ...body, message: 'Phiên đăng nhập đã hết hạn' };
     }
+    if (['CHAT_AI_NOT_CONFIGURED', 'CHAT_AI_PROVIDER_ERROR'].includes(body?.code)) {
+      return body;
+    }
     if (response.status >= 500) {
       return { ...body, message: 'Hệ thống đang gặp sự cố, thử lại sau' };
     }

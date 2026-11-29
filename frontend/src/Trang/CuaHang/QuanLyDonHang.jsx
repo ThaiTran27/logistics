@@ -1,6 +1,6 @@
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { MapContainer, Marker, Popup, Polyline, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
 import { io } from 'socket.io-client';
 import * as XLSX from 'xlsx';
 import 'leaflet/dist/leaflet.css';
@@ -10,6 +10,7 @@ import Barcode from 'react-barcode';
 
 import iconMarkerUrl from 'leaflet/dist/images/marker-icon.png';
 import iconShadowUrl from 'leaflet/dist/images/marker-shadow.png';
+import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
 import {
   GOVAP_MAP_BOUNDS,
   GOVAP_MAP_CENTER,
@@ -41,45 +42,30 @@ const shopMarkerIcon = new L.Icon({
   iconAnchor: [12, 41]
 });
 
-const liveDriverIcon = new L.Icon({
-  iconUrl: iconMarkerUrl,
-  shadowUrl: iconShadowUrl,
-  iconSize: [30, 48],
-  iconAnchor: [15, 48]
-});
-
-function FitTrackingMap({ route, driverLocation }) {
-  const map = useMap();
-
-  useEffect(() => {
-    const points = [route?.warehouse, route?.pickup, route?.delivery, driverLocation]
-      .filter((point) => Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lng)))
-      .map((point) => [Number(point.lat), Number(point.lng)]);
-
-    if (points.length > 0) {
-      map.fitBounds(points, { padding: [28, 28], maxZoom: 14 });
-    }
-  }, [driverLocation, map, route]);
-
-  return null;
-}
 
 function LiveTrackingMap({ route, driverLocation }) {
   const routePoints = [route?.pickup, route?.warehouse, route?.delivery]
     .filter((point) => Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lng)))
     .map((point) => [Number(point.lat), Number(point.lng)]);
-  const mapCenter = routePoints[0] || GOVAP_MAP_CENTER;
+  const origin = driverLocation
+    ? `${driverLocation.lat},${driverLocation.lng}`
+    : routePoints[0]
+      ? `${routePoints[0][0]},${routePoints[0][1]}`
+      : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+  const destination = routePoints[routePoints.length - 1]
+    ? `${routePoints[routePoints.length - 1][0]},${routePoints[routePoints.length - 1][1]}`
+    : origin;
+  const waypoints = routePoints.slice(driverLocation ? 0 : 1, -1).map((point) => `${point[0]},${point[1]}`);
 
   return (
-    <MapContainer center={mapCenter} zoom={13} scrollWheelZoom className="h-72 w-full rounded-2xl">
-      <MapTileLayer />
-      <FitTrackingMap route={route} driverLocation={driverLocation} />
-      {routePoints.length > 1 && <Polyline positions={routePoints} pathOptions={{ color: '#2563eb', weight: 5, opacity: 0.75, dashArray: '8 8' }} />}
-      {route?.pickup && <Marker position={[Number(route.pickup.lat), Number(route.pickup.lng)]} icon={shopMarkerIcon}><Popup><strong>Điểm lấy hàng</strong></Popup></Marker>}
-      {route?.warehouse && <Marker position={[Number(route.warehouse.lat), Number(route.warehouse.lng)]} icon={shopMarkerIcon}><Popup><strong>{route.warehouse.label}</strong><br />{route.warehouse.address}</Popup></Marker>}
-      {route?.delivery && <Marker position={[Number(route.delivery.lat), Number(route.delivery.lng)]} icon={shopMarkerIcon}><Popup><strong>Điểm giao hàng</strong></Popup></Marker>}
-      {driverLocation && <Marker position={[Number(driverLocation.lat), Number(driverLocation.lng)]} icon={liveDriverIcon}><Popup><strong>Tài xế đang di chuyển</strong><br />Cập nhật: {new Date(driverLocation.updated_at || driverLocation.timestamp).toLocaleTimeString('vi-VN')}</Popup></Marker>}
-    </MapContainer>
+    <GoogleMapsEmbed
+      origin={origin}
+      destination={destination}
+      waypoints={waypoints}
+      zoom={13}
+      className="h-72 w-full rounded-2xl border-0"
+      title="Bản đồ theo dõi tài xế"
+    />
   );
 }
 

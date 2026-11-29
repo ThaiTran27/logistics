@@ -735,6 +735,7 @@ export default function QuetMaVach() {
     setThongBao({ loai: '', thongDiep: '' });
     const imageScanner = new Html5Qrcode('barcode-image-reader', {
       formatsToSupport: supportedBarcodeFormats,
+      useBarCodeDetectorIfSupported: false,
       verbose: false
     });
 
@@ -769,14 +770,15 @@ export default function QuetMaVach() {
       }
 
       const scanner = new Html5QrcodeScanner('camera-reader', {
-        fps: 5,
+        fps: 10,
         qrbox: (viewfinderWidth, viewfinderHeight) => {
-          const width = Math.max(120, Math.min(viewfinderWidth - 20, 420));
-          const height = Math.min(viewfinderHeight - 20, Math.max(80, Math.round(width / 3)));
+          const width = Math.max(120, Math.min(viewfinderWidth - 20, 540));
+          const height = Math.min(viewfinderHeight - 20, Math.max(100, Math.round(width / 2.5)));
           return { width, height };
         },
         aspectRatio: 1.777778,
         formatsToSupport: supportedBarcodeFormats,
+        useBarCodeDetectorIfSupported: false,
         disableFlip: false,
         rememberLastUsedCamera: false
       });
@@ -1368,7 +1370,7 @@ export default function QuetMaVach() {
                   {selectedBinCode ? (
                     <>
                       <p className="mt-1 text-sm font-bold text-emerald-800">Đang nhập vào {selectedBinCode} · {binLocations.find((bin) => bin.bin_code === selectedBinCode)?.bin_name}</p>
-                      <div className="mt-2 overflow-hidden rounded-lg bg-white p-2"><BarcodeLabel value={selectedBinCode} format="CODE128" height={42} margin={2} /></div>
+                      <div className="mt-2 overflow-hidden rounded-lg bg-white p-2"><BarcodeLabel value={selectedBinCode} format="CODE128" height={64} margin={2} /></div>
                     </>
                   ) : (
                     <p className="mt-1 text-xs text-amber-800">Quét mã vạch kệ bằng camera hoặc máy quét trước khi quét kiện hàng.</p>

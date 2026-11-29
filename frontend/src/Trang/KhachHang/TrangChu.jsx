@@ -1,11 +1,8 @@
 import { API_URL, apiFetch as fetch, resolveApiAssetUrl } from '../../utils/apiFetch.js';
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
-import { GOVAP_MAP_CENTER, MapTileLayer } from '../../utils/govapMap.js';
+import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import { OrderStatusBadge, getOrderStatusLabel } from '../../utils/orderStatus.jsx';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import {
   Search, Package, MapPin, Truck, CheckCircle, Clock, User, Phone,
   XCircle, AlertCircle, Box, Navigation, Calculator, Store, ShieldCheck,
@@ -13,29 +10,9 @@ import {
   TrendingUp, Users, Award, Zap, ChevronRight, Star, Shield, RefreshCw
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
 
 const trackingSocket = io(API_URL);
-const movingTruckIcon = L.divIcon({
-  className: 'live-tracking-truck',
-  html: `
-    <div style="position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;">
-      <span style="position:absolute;inset:0;border-radius:50%;background:rgba(37,99,235,0.35);animation:pulseGlow 2s infinite;"></span>
-      <span style="position:relative;background:#2563eb;color:white;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;box-shadow:0 4px 14px rgba(37,99,235,0.5);border:2px solid white;font-size:16px;">🚚</span>
-    </div>
-  `,
-  iconSize: [44, 44],
-  iconAnchor: [22, 22]
-});
-
-function FollowDriver({ location }) {
-  const map = useMap();
-  useEffect(() => {
-    if (location) {
-      map.flyTo([Number(location.lat), Number(location.lng)], Math.max(map.getZoom(), 14), { duration: 0.6 });
-    }
-  }, [location, map]);
-  return null;
-}
 
 const SAMPLE_TRACKING_CODES = [
   { code: 'SLTEST260901VN', note: 'Đơn đang giao' },
@@ -151,10 +128,6 @@ export default function TraCuuHanhTrinh() {
     { id: 'completed', ten: 'Giao Thành Công', desc: 'Đơn hàng đã được giao tận tay người nhận.', icon: CheckCircle }
   ];
 
-  const mapTarget = thongTinDon?.driver_location;
-  const mapCenter = mapTarget
-    ? [Number(mapTarget.lat), Number(mapTarget.lng)]
-    : GOVAP_MAP_CENTER;
 
   const layTrangThaiBuoc = (trangThaiHienTai, idBuoc) => {
     const thuTu = cacBuocHanhTrinh.map((step) => step.id);
@@ -533,20 +506,13 @@ export default function TraCuuHanhTrinh() {
               </div>
 
               <div className="h-80 rounded-2xl overflow-hidden border border-slate-200 shadow-inner relative">
-                <MapContainer center={mapCenter} zoom={mapTarget ? 14 : 12} className="h-full w-full">
-                  <MapTileLayer />
-                  <FollowDriver location={mapTarget} />
-                  {mapTarget && (
-                    <Marker position={mapCenter} icon={movingTruckIcon}>
-                      <Popup>
-                        <div className="text-xs font-sans p-1">
-                          <p className="font-bold text-slate-800">Tài xế đang giao kiện</p>
-                          <p className="text-slate-500 text-[11px] mt-0.5">Tọa độ: {Number(mapTarget.lat).toFixed(4)}, {Number(mapTarget.lng).toFixed(4)}</p>
-                        </div>
-                      </Popup>
-                    </Marker>
-                  )}
-                </MapContainer>
+                <GoogleMapsEmbed
+                  point={thongTinDon?.driver_location
+                    ? `${thongTinDon.driver_location.lat},${thongTinDon.driver_location.lng}`
+                    : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`}
+                  zoom={thongTinDon?.driver_location ? 14 : 12}
+                  title="Định vị bưu tá trên Google Maps"
+                />
               </div>
             </div>
 

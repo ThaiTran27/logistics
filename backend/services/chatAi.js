@@ -1,0 +1,59 @@
+'use strict';
+
+async function getConfiguredChatAiReply(message, history) {
+  const apiKey = process.env.CHAT_AI_API_KEY?.trim();
+  if (!apiKey) {
+    const error = new Error('Trợ lý AI chưa được cấu hình. Hãy thêm CHAT_AI_API_KEY vào môi trường backend.');
+    error.code = 'CHAT_AI_NOT_CONFIGURED';
+    throw error;
+  }
+
+  const baseUrl = (process.env.CHAT_AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const model = process.env.CHAT_AI_MODEL || 'gpt-4o-mini';
+  let endpoint;
+  try {
+    endpoint = new URL(`${baseUrl}/chat/completions`);
+  } catch {
+    throw new Error('CHAT_AI_BASE_URL không phải URL hợp lệ.');
+  }
+  if (!['https:', 'http:'].includes(endpoint.protocol)) {
+    throw new Error('CHAT_AI_BASE_URL phải sử dụng HTTP hoặc HTTPS.');
+  }
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      max_tokens: 500,
+      messages: [
+        {
+          role: 'system',
+          content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ.'
+        },
+        ...history.map((item) => ({
+          role: item.sender_type === 'bot' ? 'assistant' : 'user',
+          content: item.message
+        })),
+        { role: 'user', content: message }
+      ]
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    console.error('Nhà cung cấp chatbot trả lỗi:', response.status, result?.error?.message || 'No response body');
+    throw new Error('Dịch vụ AI đang bận hoặc chưa cấu hình đúng. Vui lòng thử lại hoặc chọn CSKH.');
+  }
+  const reply = result?.choices?.[0]?.message?.content;
+  if (typeof reply !== 'string' || !reply.trim()) {
+    throw new Error('Dịch vụ AI chưa trả về câu trả lời. Vui lòng thử lại.');
+  }
+  return reply.trim().slice(0, 4000);
+}
+
+module.exports = { getConfiguredChatAiReply };

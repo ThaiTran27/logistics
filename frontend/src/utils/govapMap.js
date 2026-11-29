@@ -12,15 +12,18 @@ export const GOVAP_MAP_BOUNDS = GOVAP_WARDS.features.reduce((bounds, feature) =>
   return bounds;
 }, L.latLngBounds([]));
 export const GOVAP_MAP_CENTER = [10.837, 106.669];
+const browserTileOrigin = typeof window !== 'undefined'
+  ? `${window.location.protocol}//${window.location.hostname}`
+  : 'http://localhost';
 export const MAP_TILE_URL = import.meta.env.VITE_MAP_TILE_URL
-  || 'http://localhost:8080/styles/govap/{z}/{x}/{y}.png';
+  || `${browserTileOrigin}:8080/styles/govap/{z}/{x}/{y}.png`;
 export const MAP_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>';
 
 export function MapTileLayer({ eventHandlers, ...props }) {
   return createElement(TileLayer, {
-    ...props,
     key: 'self-hosted',
-    url: MAP_TILE_URL,
+    ...props,
+    url: props.url || MAP_TILE_URL,
     attribution: MAP_ATTRIBUTION,
     eventHandlers
   });

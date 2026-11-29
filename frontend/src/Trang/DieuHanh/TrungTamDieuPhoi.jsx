@@ -1,52 +1,22 @@
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { io } from 'socket.io-client';
-import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
-import { GOVAP_MAP_CENTER, MapTileLayer } from '../../utils/govapMap.js';
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
+import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import { Truck, MapPin, Navigation, Search, CheckCircle, Clock, Map, FileText, Send, Zap, Users, Package, ShieldCheck, RotateCw, AlertCircle } from 'lucide-react';
 import { getOrderStatusLabel, isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import DispatcherRouteBoard from './DispatcherRouteBoard.jsx';
+import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
 
-// Fix lỗi mất icon mặc định của Leaflet trong React
-import iconMarkerUrl from 'leaflet/dist/images/marker-icon.png';
-import iconShadowUrl from 'leaflet/dist/images/marker-shadow.png';
 const normalizeAreaText = (value) => String(value || '')
   .toLocaleLowerCase('vi')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
   .replace(/đ/g, 'd');
-const shipperIcon = new L.Icon({
-  iconUrl: iconMarkerUrl,
-  shadowUrl: iconShadowUrl,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41]
-});
-
 // Khởi tạo kết nối Socket.io tới Backend
 const socket = io(API_URL, {
   auth: { token: localStorage.getItem('access_token') }
 });
 
-// HÀM FIX LỖI BẢN ĐỒ BỊ XÁM KHI CHUYỂN TAB
-const UpdateMapSize = () => {
-  const map = useMap();
-  useEffect(() => {
-    const container = map.getContainer();
-    const invalidate = () => window.requestAnimationFrame(() => map.invalidateSize({ pan: false }));
-    const timer = setTimeout(invalidate, 200);
-    const observer = new ResizeObserver(invalidate);
-    observer.observe(container);
-    window.addEventListener('resize', invalidate);
-    return () => {
-      clearTimeout(timer);
-      observer.disconnect();
-      window.removeEventListener('resize', invalidate);
-    };
-  }, [map]);
-  return null;
-};
 
 export default function TrungTamDieuPhoi() {
   const [donHang, setDonHang] = useState([]);
@@ -937,10 +907,13 @@ export default function TrungTamDieuPhoi() {
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><h2 className="font-black">GPS xe tải đang chạy</h2><button type="button" onClick={taiDuLieuFleet} className="rounded-lg bg-slate-100 p-2" aria-label="Làm mới vị trí"><RotateCw size={16} /></button></div>
                 <div className="relative z-0 isolate h-64 overflow-hidden rounded-xl">
-                  <MapContainer center={GOVAP_MAP_CENTER} zoom={13} style={{ width: '100%', height: '100%' }} className="relative z-0 isolate">
-                    <UpdateMapSize /><MapTileLayer />
-                    {linehaulPositions.map((position) => <Marker key={position.trip_id} position={[Number(position.lat), Number(position.lng)]} icon={shipperIcon}><Popup><strong>{position.trip_code} · {position.vehicle_plate}</strong><br />{position.driver_name}<br />{position.source_warehouse_name} → {position.destination_warehouse_name}</Popup></Marker>)}
-                  </MapContainer>
+                  <GoogleMapsEmbed
+                    point={linehaulPositions[0]
+                      ? `${linehaulPositions[0].lat},${linehaulPositions[0].lng}`
+                      : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`}
+                    zoom={13}
+                    title="GPS xe tải đang chạy"
+                  />
                 </div>
                 {!linehaulPositions.length && <p className="text-sm text-slate-500">Chưa có xe tải đang truyền vị trí GPS.</p>}
               </div>
@@ -1336,19 +1309,13 @@ export default function TrungTamDieuPhoi() {
               <p className="text-slate-500 mt-1 font-medium">Theo dõi vị trí thời gian thực của các tài xế đang thực hiện đơn hàng.</p>
             </div>
             <div className="relative z-0 isolate flex-1 w-full bg-white rounded-[24px] shadow-sm border border-slate-200 overflow-hidden">
-              <MapContainer center={GOVAP_MAP_CENTER} zoom={13} style={{ width: '100%', height: '100%' }} className="relative z-0 isolate">
-                {/* Thành phần bắt buộc để fix lỗi xám khung hình */}
-                <UpdateMapSize /> 
-                <MapTileLayer />
-                {Object.entries(viTriTaiXeMap || {}).map(([orderId, pos]) => (
-                  <Marker key={orderId} position={[pos.lat, pos.lng]} icon={shipperIcon}>
-                    <Popup>
-                      <div className="font-bold text-slate-800">Mã đơn: {pos?.tracking_code}</div>
-                      <div className="text-xs text-slate-500 mt-1">Cập nhật: {new Date(pos?.timestamp).toLocaleTimeString()}</div>
-                    </Popup>
-                  </Marker>
-                ))}
-              </MapContainer>
+              {(() => {
+                const positions = Object.values(viTriTaiXeMap || {}).filter((pos) => Number.isFinite(Number(pos?.lat)) && Number.isFinite(Number(pos?.lng)));
+                const point = positions[0]
+                  ? `${positions[0].lat},${positions[0].lng}`
+                  : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+                return <GoogleMapsEmbed point={point} zoom={positions[0] ? 13 : 12} title="Bản đồ giám sát tài xế" />;
+              })()}
             </div>
           </div>
         )}
