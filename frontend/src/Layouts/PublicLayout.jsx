@@ -71,7 +71,7 @@ export default function PublicLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col overflow-x-hidden relative selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col overflow-x-clip relative selection:bg-blue-600 selection:text-white">
       
       {/* FLOATING ACTION TOOLBAR (DESKTOP) */}
       <aside aria-label="Công cụ nhanh" className="fixed right-3 top-1/2 -translate-y-1/2 z-40 hidden xl:flex flex-col gap-2 p-1.5 bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-soft-xl">
@@ -168,7 +168,7 @@ export default function PublicLayout() {
           </NavLink>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1 xl:gap-2 font-bold text-[13px] text-slate-600">
+          <nav className="hidden xl:flex items-center gap-0.5 font-bold text-[13px] text-slate-600">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -176,8 +176,8 @@ export default function PublicLayout() {
                 end={item.to === '/'}
                 className={({ isActive }) =>
                   isActive
-                    ? 'px-3.5 py-2 rounded-xl text-blue-700 bg-blue-50/80 font-black transition-all shadow-soft-sm'
-                    : 'px-3.5 py-2 rounded-xl hover:text-slate-900 hover:bg-slate-100/80 transition-all'
+                    ? 'whitespace-nowrap px-2.5 py-2 rounded-xl text-blue-700 bg-blue-50/80 font-black transition-all shadow-soft-sm'
+                    : 'whitespace-nowrap px-2.5 py-2 rounded-xl hover:text-slate-900 hover:bg-slate-100/80 transition-all'
                 }
               >
                 {item.label}
@@ -191,7 +191,7 @@ export default function PublicLayout() {
               <div className="flex items-center gap-2">
                 <NavLink
                   to={dashboardLink}
-                  className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/20 active:scale-95 transition-all px-4 py-2.5 rounded-xl"
+                  className="inline-flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/20 active:scale-95 transition-all px-4 py-2.5 rounded-xl"
                   title="Vào khu vực làm việc"
                 >
                   <User size={15} />
@@ -229,7 +229,7 @@ export default function PublicLayout() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
+              className="xl:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
               aria-label="Mở danh mục menu"
             >
               {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -239,7 +239,7 @@ export default function PublicLayout() {
 
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-slate-200 bg-white/95 backdrop-blur-md px-4 py-4 space-y-2 shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="xl:hidden border-t border-slate-200 bg-white/95 backdrop-blur-md px-4 py-4 space-y-2 shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="grid grid-cols-2 gap-2 pb-3 mb-2 border-b border-slate-100">
               <button
                 type="button"

@@ -312,7 +312,7 @@ export default function TraCuuHanhTrinh() {
                       placeholder="Nhập mã vận đơn (VD: SLTEST260901VN...)"
                       value={maVanDon}
                       onChange={(e) => setMaVanDon(e.target.value.toUpperCase())}
-                      className="w-full pl-13 pr-11 py-4 bg-slate-50/80 border-2 border-slate-200/80 rounded-2xl outline-none focus:bg-white focus:border-blue-500 focus:shadow-[0_0_0_4px_rgba(37,99,235,0.12)] transition-all font-bold text-slate-900 text-base placeholder:text-slate-400 placeholder:font-normal uppercase"
+                      className="w-full pl-12 pr-11 py-4 bg-slate-50/80 border-2 border-slate-200/80 rounded-2xl outline-none focus:bg-white focus:border-blue-500 focus:shadow-[0_0_0_4px_rgba(37,99,235,0.12)] transition-all font-bold text-slate-900 text-base placeholder:text-slate-400 placeholder:font-normal uppercase"
                     />
                     {maVanDon && (
                       <button

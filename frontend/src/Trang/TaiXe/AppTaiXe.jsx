@@ -1488,44 +1488,46 @@ function MotorcycleDriverApp() {
     doiThuTuLoTrinh(routeMode, ordered);
   };
   return (
-    <div className="bg-slate-100 min-h-screen flex justify-center font-sans text-slate-800">
-      <div className="w-full max-w-md bg-white min-h-screen shadow-2xl relative overflow-hidden flex flex-col">
+    <div className="bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200 h-dvh flex justify-center font-sans text-slate-800">
+      <div className="w-full max-w-md bg-slate-50 h-dvh shadow-2xl relative overflow-hidden flex flex-col">
         
         {/* HEADER */}
-        <div className={`bg-gradient-to-r ${driverTheme.header} p-6 rounded-b-[32px] shadow-lg text-white sticky top-0 z-50`}>
-          <div className="flex justify-between items-center mb-4">
-            <div className="flex items-center gap-3">
-              <div className="bg-white/20 p-2.5 rounded-full backdrop-blur-sm">
+        <div className={`sticky top-0 z-50 isolate shrink-0 overflow-hidden rounded-b-[30px] bg-gradient-to-br ${driverTheme.header} px-5 pb-5 pt-[calc(1.25rem+env(safe-area-inset-top))] text-white shadow-xl shadow-slate-900/15`}>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-16 left-1/3 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative z-10 mb-5 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/15 backdrop-blur-sm">
                 <Bike size={22} />
               </div>
-              <div>
-                <p className={`${driverTheme.label} text-[10px] font-bold uppercase tracking-wider`}>{isPickupDriver ? 'TÀI XẾ NHẬN HÀNG' : 'TÀI XẾ GIAO HÀNG'}</p>
-                <h2 className="font-black text-base">{driverName}</h2>
+              <div className="min-w-0">
+                <p className={`${driverTheme.label} whitespace-nowrap text-[9px] font-bold uppercase tracking-[0.12em]`}>{isPickupDriver ? 'TÀI XẾ NHẬN HÀNG' : 'TÀI XẾ GIAO HÀNG'}</p>
+                <h2 className="truncate text-[15px] font-black">{driverName}</h2>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className={`flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-black ${dangOnline && !apiDisconnected ? 'bg-emerald-400/20 text-emerald-100' : 'bg-red-400/20 text-red-100'}`}>{dangOnline && !apiDisconnected ? <Wifi size={13} /> : <WifiOff size={13} />}{dangOnline && !apiDisconnected ? 'ONLINE' : 'OFFLINE'}</span>
-              <button type="button" onClick={() => setShowSos(true)} className="rounded-full bg-red-500 p-2 text-white shadow-lg shadow-red-900/20" aria-label="Báo cáo sự cố SOS"><Siren size={18} /></button>
-              <button onClick={dangXuat} className="bg-white/10 hover:bg-white/20 p-2 rounded-full transition-colors" aria-label="Đăng xuất">
+            <div className="flex shrink-0 items-center gap-1">
+              <span className={`flex items-center gap-1 rounded-full border border-white/10 px-2 py-1 text-[9px] font-black ${dangOnline && !apiDisconnected ? 'bg-emerald-400/20 text-emerald-50' : 'bg-red-400/20 text-red-50'}`}>{dangOnline && !apiDisconnected ? <Wifi size={12} /> : <WifiOff size={12} />}{dangOnline && !apiDisconnected ? 'ONLINE' : 'OFFLINE'}</span>
+              <button type="button" onClick={() => setShowSos(true)} className="rounded-full bg-rose-500 p-2 text-white shadow-lg shadow-rose-950/20 transition hover:bg-rose-400" aria-label="Báo cáo sự cố SOS"><Siren size={17} /></button>
+              <button onClick={dangXuat} className="rounded-full border border-white/10 bg-white/10 p-2 transition-colors hover:bg-white/20" aria-label="Đăng xuất">
                 <LogOut size={18} />
               </button>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 shadow-sm flex items-center justify-between text-slate-800">
+          <div className="relative z-10 flex items-center justify-between gap-3 rounded-2xl border border-white/70 bg-white p-4 text-slate-800 shadow-lg shadow-slate-950/10">
             <div className="flex items-center gap-3">
-              <div className={`${driverTheme.wallet} p-2.5 rounded-xl`}>
+              <div className={`${driverTheme.wallet} grid h-12 w-12 shrink-0 place-items-center rounded-2xl`}>
                 <Wallet size={20} />
               </div>
-              <div>
-                <p className="text-slate-400 text-[10px] font-bold uppercase">COD TIỀN MẶT ĐANG GIỮ</p>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">COD tiền mặt đang giữ</p>
                 {walletLoadError && !apiDisconnected
                   ? <p className="mt-1 text-sm font-semibold text-rose-700" role="alert">{walletLoadError}</p>
-                  : <h3 className="font-black text-lg text-slate-800">{walletLoading ? 'Đang tải...' : `${viTien.toLocaleString()} đ`}</h3>}
+                  : <h3 className="mt-0.5 text-xl font-black tracking-tight text-slate-900">{walletLoading ? 'Đang tải...' : `${viTien.toLocaleString()} đ`}</h3>}
               </div>
             </div>
             {walletLoadError && !apiDisconnected && (
-              <button type="button" onClick={() => { void taiViTien(); }} disabled={walletLoading} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
+              <button type="button" onClick={() => { void taiViTien(); }} disabled={walletLoading} className="shrink-0 whitespace-nowrap rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
                 Thử lại
               </button>
             )}
@@ -1533,7 +1535,7 @@ function MotorcycleDriverApp() {
         </div>
 
         {/* CONTENT */}
-        <div className="flex-1 overflow-y-auto pb-28">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50 pb-28">
           {apiDisconnected && (
             <div className="sticky top-0 z-40 flex items-center gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm font-bold text-amber-950" role="status" aria-live="polite">
               <WifiOff size={16} /> Đang mất kết nối
@@ -1575,7 +1577,7 @@ function MotorcycleDriverApp() {
             </div>
           )}
           {((routeInfo && (isPickupDriver ? ['picking', 'picked_up', 'transferring_to_central', 'transferring_to_destination'].includes(routeInfo.status) : ['at_central_warehouse', 'at_destination_warehouse', 'delivering'].includes(routeInfo.status))) || routeStops.length > 0) && (
-            <div className="p-4 border-b border-slate-100 bg-slate-50">
+            <div className="border-b border-slate-100 bg-white p-4">
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{taskRoute?.label || 'Lộ trình vận chuyển'}</p>
                 <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{isPickupDriver ? 'Lấy hàng / trung chuyển' : 'Giao hàng'}</span>
@@ -1630,15 +1632,15 @@ function MotorcycleDriverApp() {
           )}
           
           {tabHienTai === 'dashboard' && (
-            <div className="space-y-5 p-5">
-              <section className={`flex items-center gap-4 rounded-2xl border p-4 ${driverTheme.mission}`}>
-                <div className="rounded-xl bg-white p-3 text-slate-700 shadow-sm"><PackageCheck size={22} /></div>
+            <div className="space-y-4 p-4">
+              <section className={`flex items-center gap-4 rounded-3xl border p-4 shadow-sm ${driverTheme.mission}`}>
+                <div className="rounded-2xl bg-white p-3.5 text-slate-700 shadow-sm ring-1 ring-slate-900/5"><PackageCheck size={22} /></div>
                 <div>
                   <p className={`text-[10px] font-black uppercase tracking-wider ${driverTheme.missionLabel}`}>{isPickupDriver ? 'Chặng nhận hàng' : 'Chặng giao hàng'}</p>
                   <p className="mt-1 text-sm font-bold text-slate-700">{isPickupDriver ? 'Nhận kiện từ cửa hàng và bàn giao đúng kho.' : 'Nhận kiện tại kho đích và giao trực tiếp cho người nhận.'}</p>
                 </div>
               </section>
-              <section className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+              <section className="rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-white p-5 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Thu nhập hôm nay (ước tính)</p>
@@ -1646,11 +1648,11 @@ function MotorcycleDriverApp() {
                       {thuNhapThamKhao ? `${BigInt(thuNhapThamKhao.estimated_income || '0').toLocaleString('vi-VN')} đ` : '—'}
                     </p>
                   </div>
-                  <Wallet className="text-emerald-600" size={24} />
+                  <div className="grid h-11 w-11 place-items-center rounded-2xl bg-emerald-100 text-emerald-700"><Wallet size={21} /></div>
                 </div>
                 <p className="mt-2 text-xs text-emerald-800">Chỉ mang tính tham khảo; tiền lương chính thức được xác nhận khi chốt kỳ.</p>
               </section>
-              <section className="flex items-center gap-5 rounded-[28px] bg-slate-900 p-5 text-white shadow-lg">
+              <section className="flex items-center gap-4 rounded-[28px] bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-5 text-white shadow-xl shadow-slate-900/15">
                 <div className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(${driverTheme.progress} ${tienDoHomNay * 3.6}deg, #334155 0deg)` }}>
                   <div className="grid h-20 w-20 place-items-center rounded-full bg-slate-900 text-center">
                     <span><strong className="block text-2xl">{tienDoHomNay}%</strong><small className="text-[9px] text-slate-400">HÔM NAY</small></span>
@@ -1658,7 +1660,7 @@ function MotorcycleDriverApp() {
                 </div>
                 <div><p className={`text-xs font-black uppercase tracking-wider ${driverTheme.accent}`}>Tiến độ hoàn thành</p><h3 className="mt-2 text-xl font-black">{donHoanTatHomNay}/{donTrongNgay} đơn</h3><p className="mt-1 text-xs text-slate-400">Cố lên, hoàn thành các nhiệm vụ còn lại!</p></div>
               </section>
-              <section className={`rounded-2xl border p-4 ${driverTheme.mission}`}>
+              <section className={`rounded-3xl border p-5 shadow-sm ${driverTheme.mission}`}>
                 <div className="flex items-center justify-between"><p className={`text-xs font-black uppercase tracking-wider ${driverTheme.missionLabel}`}>Điểm kế tiếp trong lộ trình</p><Navigation size={16} className={isPickupDriver ? 'text-amber-600' : 'text-blue-600'} /></div>
                 {offlineSyncNotice && <p role="status" className="mb-3 rounded-lg bg-amber-100 p-3 text-xs font-bold text-amber-800">{offlineSyncNotice}</p>}
                 {nextRouteStop ? <div className="mt-3">
@@ -1672,25 +1674,27 @@ function MotorcycleDriverApp() {
                   {routeMode === 'pickup' && nextRouteStop.ranking_reason && (
                     <p className="mt-1 text-xs font-medium text-slate-700">Ưu tiên: {nextRouteStop.ranking_reason}</p>
                   )}
-                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${nextRouteStop.lat},${nextRouteStop.lng}`} target="_blank" rel="noreferrer" className={`mt-3 inline-flex rounded-lg px-4 py-2 text-sm font-bold text-white ${driverTheme.action}`}>Chỉ đường</a>
-                  <button type="button" onClick={() => setTabHienTai('thu-gom')} className={`mt-3 rounded-lg px-4 py-2 text-sm font-bold text-white ${driverTheme.action}`}>Mở nhiệm vụ</button>
+                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${nextRouteStop.lat},${nextRouteStop.lng}`} target="_blank" rel="noreferrer" className={`mt-3 inline-flex rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}>Chỉ đường</a>
+                  <button type="button" onClick={() => setTabHienTai('thu-gom')} className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}>Mở nhiệm vụ</button>
                 </div> : nextMission ? <div className="mt-3">
                   <h3 className="font-black text-slate-800">{nextMission.tracking_code}</h3>
                   <p className="mt-1 text-sm text-slate-600">{isPickupDriver || nextMission.status === 'returning' ? nextMission.shop_address : nextMission.receiver_address}</p>
                   <p className={`mt-1 text-xs font-bold ${driverTheme.missionLabel}`}>{Number.isFinite(nextMission.distance) ? `${nextMission.distance.toFixed(1)} km từ vị trí gần nhất` : 'Vị trí địa chỉ chưa có'}</p>
-                  <button type="button" onClick={() => setTabHienTai('thu-gom')} className={`mt-3 rounded-lg px-4 py-2 text-sm font-bold text-white ${driverTheme.action}`}>Mở nhiệm vụ</button>
+                  <button type="button" onClick={() => setTabHienTai('thu-gom')} className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}>Mở nhiệm vụ</button>
                 </div> : <p className="mt-3 text-sm text-slate-600">Chưa có nhiệm vụ đang chờ. Hệ thống sẽ cập nhật khi Điều phối giao đơn.</p>}
               </section>
-              <button type="button" onClick={() => setShowSos(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 p-4 font-black text-white shadow-md"><Siren size={19} /> SOS · Báo sự cố khẩn cấp</button>
-              <button type="button" onClick={() => setTabHienTai('bando')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm font-bold text-slate-700"><MapIcon size={17} /> Mở bản đồ vị trí GPS</button>
+              <button type="button" onClick={() => setShowSos(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 p-4 font-black text-white shadow-md shadow-rose-600/20"><Siren size={19} /> SOS · Báo sự cố khẩn cấp</button>
+              <button type="button" onClick={() => setTabHienTai('bando')} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 shadow-sm"><MapIcon size={17} /> Mở bản đồ vị trí GPS</button>
             </div>
           )}
 
           {tabHienTai === 'thu-gom' && (
-            <div className="p-5 space-y-4">
+            <div className="space-y-4 p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-black text-base text-slate-800 flex items-center gap-2 mb-1">
-                  <Navigation className="text-blue-600" size={18} /> {isPickupDriver ? 'Đơn cần lấy' : 'Đơn cần giao'} ({donDangChay.length})
+                <h3 className="mb-1 flex items-center gap-2 text-base font-black text-slate-800">
+                  <Navigation className={isPickupDriver ? 'text-amber-600' : 'text-blue-600'} size={18} />
+                  <span>{isPickupDriver ? 'Đơn cần lấy' : 'Đơn cần giao'}</span>
+                  <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-bold text-slate-600">{donDangChay.length}</span>
                 </h3>
                 {routeReorderBusy && <span className="text-xs font-bold text-indigo-700">Đang lưu thứ tự...</span>}
               </div>
@@ -1732,8 +1736,8 @@ function MotorcycleDriverApp() {
               )}
 
               {donDangChay.length === 0 ? (
-                <div className="bg-white p-8 rounded-2xl border border-slate-100 text-center mt-10">
-                  <Package size={48} className="text-slate-300 mx-auto mb-3" />
+                <div className="mt-6 rounded-3xl border border-slate-200/70 bg-white px-6 py-10 text-center shadow-sm">
+                  <Package size={44} className={`mx-auto mb-3 ${isPickupDriver ? 'text-amber-300' : 'text-blue-300'}`} />
                   <p className="text-slate-700 font-bold">Bạn đã hoàn thành tuyến đường.</p>
                   <p className="text-xs text-slate-400 mt-1">Đang chờ Điều phối viên chia đơn mới...</p>
                 </div>
@@ -1741,7 +1745,7 @@ function MotorcycleDriverApp() {
                 donTheoTuyen.map((don) => {
                   const statusStripe = don.status === 'delivering' ? 'bg-emerald-500' : don.status === 'picking' ? 'bg-amber-500' : don.status === 'completed' ? 'bg-blue-500' : 'bg-slate-300';
                   return (
-                  <div key={don.id} className="bg-white rounded-2xl shadow-soft-sm border border-slate-200/80 overflow-hidden relative hover:border-slate-300 transition-all">
+                  <div key={don.id} className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm transition-all hover:border-slate-300">
                     <div className={`absolute top-0 left-0 h-full w-1.5 ${statusStripe}`}></div>
                     <div className="p-4 pl-5 sm:p-5 sm:pl-6">
                       <div className="flex justify-between items-center mb-3 border-b border-slate-100 pb-2.5">
@@ -1855,8 +1859,8 @@ function MotorcycleDriverApp() {
           )}
 
           {tabHienTai === 'wallet' && (
-            <div className="space-y-4 p-5">
-              <section className="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm">
+            <div className="space-y-4 p-4">
+              <section className="rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm">
                 <p className="text-xs font-black uppercase tracking-wider text-slate-400">Ký quỹ bảo đảm đơn COD</p>
                 <h2 className="mt-2 text-3xl font-black text-indigo-700">{kyQuy.balance.toLocaleString()} đ</h2>
                 <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
@@ -1866,15 +1870,15 @@ function MotorcycleDriverApp() {
                 <p className="mt-3 text-xs text-slate-500">Ký quỹ được Kế toán cập nhật sau khi xác nhận nhận tiền. Phần đang giữ sẽ được giải phóng khi đơn được chuyển khoản, hoàn hàng hoặc kế toán xác nhận đã nhận COD tiền mặt.</p>
                 {kyQuy.available <= 0 && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs font-bold text-amber-800">Ký quỹ khả dụng đã hết; Kế toán cần xác nhận nạp thêm để nhận đơn COD mới.</p>}
               </section>
-              <section className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
+              <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm">
                 <p className="text-xs font-black uppercase tracking-wider text-slate-400">Ví COD tiền mặt</p>
                 <h2 className="mt-2 text-3xl font-black text-emerald-700">{viTien.toLocaleString()} đ</h2>
                 <p className="mt-2 text-sm text-slate-500">Đang chờ Kế toán xác nhận: {tienChoNop.toLocaleString()} đ</p>
                 <button type="button" disabled={cashSubmitting || viTien <= 0 || !dangOnline || apiDisconnected} onClick={nopTienMat} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-black text-white disabled:cursor-not-allowed disabled:opacity-50"><Banknote size={18} />{cashSubmitting ? 'Đang gửi yêu cầu...' : 'Yêu cầu nộp tiền mặt'}</button>
                 {(!dangOnline || apiDisconnected) && <p className="mt-2 text-xs font-semibold text-amber-700">Cần có kết nối mạng để lập phiếu nộp tiền.</p>}
               </section>
-              <section className="rounded-2xl border border-slate-200 bg-white p-5"><p className="font-black text-slate-800">Tổng COD và cước đã thu hôm nay</p><p className="mt-2 text-2xl font-black text-red-600">{tongTienThuHo.toLocaleString()} đ</p></section>
-              <section className="rounded-2xl border border-orange-100 bg-white p-5 shadow-sm">
+              <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><p className="font-black text-slate-800">Tổng COD và cước đã thu hôm nay</p><p className="mt-2 text-2xl font-black text-red-600">{tongTienThuHo.toLocaleString()} đ</p></section>
+              <section className="rounded-3xl border border-orange-100 bg-white p-5 shadow-sm">
                 <h3 className="font-black text-slate-800">Gửi phụ phí và biên lai</h3>
                 <p className="mt-1 text-sm text-slate-500">Kế toán duyệt khoản hợp lệ và cộng vào bảng lương tháng phát sinh.</p>
                 {expenseNotice && <p role="status" className="mt-3 rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-800">{expenseNotice}</p>}
@@ -1904,8 +1908,8 @@ function MotorcycleDriverApp() {
           )}
 
           {tabHienTai === 'canhan' && (
-            <div className="p-6 space-y-4">
-              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <div className="space-y-4 p-4">
+              <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
                 <p className="font-bold text-slate-800 text-sm mb-3">Thống kê ca trực</p>
                 <div className="flex justify-between py-2 border-b border-slate-50 text-sm">
                   <span className="text-slate-500">Đã giao thành công</span>
@@ -1918,7 +1922,7 @@ function MotorcycleDriverApp() {
               </div>
 
               {/* KHU VỰC GỬI ĐƠN NGHỈ PHÉP */}
-              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mt-4">
+              <div className="mt-4 rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
                 <p className="font-bold text-slate-800 text-sm flex items-center gap-2 mb-3">
                   <CalendarOff size={18} className="text-rose-500"/> Gửi đơn xin nghỉ phép
                 </p>
@@ -1944,7 +1948,7 @@ function MotorcycleDriverApp() {
         </div>
 
         {/* MODERN APP BOTTOM NAVIGATION */}
-        <div className="absolute bottom-0 left-0 z-50 flex w-full items-center justify-around border-t border-slate-200/60 bg-white/95 backdrop-blur-md px-2 py-2 shadow-[0_-8px_25px_rgba(15,23,42,0.06)]">
+        <div className="absolute bottom-0 left-0 z-50 flex w-full items-center justify-around border-t border-slate-200/70 bg-white/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_25px_rgba(15,23,42,0.08)] backdrop-blur-xl">
           {[
             { id: 'dashboard', label: 'Nhiệm vụ', Icon: House },
             { id: 'thu-gom', label: 'Thu gom', Icon: Package },
@@ -1957,12 +1961,12 @@ function MotorcycleDriverApp() {
                 key={id}
                 type="button"
                 onClick={() => setTabHienTai(id)}
-                className={`flex min-w-0 flex-1 flex-col items-center gap-1 py-1 rounded-xl transition-all duration-200 ${isActive ? (isPickupDriver ? 'text-amber-600 font-black' : 'text-blue-600 font-black') : 'text-slate-500 hover:text-slate-800 font-medium'}`}
+                className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1.5 transition-all duration-200 ${isActive ? (isPickupDriver ? 'text-amber-600 font-black' : 'text-blue-600 font-black') : 'text-slate-500 hover:text-slate-800 font-medium'}`}
               >
-                <div className={`p-1.5 rounded-xl transition-all ${isActive ? (isPickupDriver ? 'bg-amber-50 scale-110 shadow-sm' : 'bg-blue-50 scale-110 shadow-sm') : ''}`}>
+                <div className={`rounded-xl p-2 transition-all ${isActive ? (isPickupDriver ? 'bg-amber-50 scale-110 shadow-sm' : 'bg-blue-50 scale-110 shadow-sm') : ''}`}>
                   <Icon size={20} />
                 </div>
-                <span className="text-[10px] tracking-tight">{label}</span>
+                <span className="text-[11px] tracking-tight">{label}</span>
               </button>
             );
           })}
