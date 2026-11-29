@@ -6,6 +6,7 @@ import {
   ArrowRight, ShieldCheck, ChevronUp, Sparkles, MessageSquare
 } from 'lucide-react';
 import FloatingChatWidget from './FloatingChatWidget';
+import { ThemeToggle } from './ThemeControl.jsx';
 import { getWorkspacePath, normalizeRole } from '../utils/workspaceRoutes.js';
 
 const navItems = [
@@ -165,7 +166,7 @@ export default function PublicLayout() {
                 <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-none">Smart<span className="text-blue-600">Logistics</span></span>
                 <span className="hidden sm:inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">ERP</span>
               </div>
-              <p className="text-[10px] font-bold text-slate-400 tracking-wider uppercase mt-1">Hệ thống Vận hành Thông minh</p>
+              <p className="hidden lg:block text-[10px] font-bold text-slate-400 tracking-wider uppercase mt-1">Hệ thống Vận hành Thông minh</p>
             </div>
           </NavLink>
 
@@ -189,6 +190,7 @@ export default function PublicLayout() {
 
           {/* User action controls */}
           <div className="flex items-center gap-3">
+            <ThemeToggle className="h-10 w-10 rounded-xl shadow-none" />
             {role ? (
               <div className="flex items-center gap-2">
                 <NavLink
@@ -214,13 +216,13 @@ export default function PublicLayout() {
                 <NavLink
                   to="/dang-nhap"
                   state={{ registration: true }}
-                  className="hidden md:inline-flex text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 px-4 py-2.5 rounded-xl transition-all"
+                  className="hidden md:inline-flex whitespace-nowrap text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 px-4 py-2.5 rounded-xl transition-all"
                 >
                   Đăng ký Shop
                 </NavLink>
                 <NavLink
                   to="/dang-nhap"
-                  className="text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/25 active:scale-95 transition-all px-4 py-2.5 rounded-xl flex items-center gap-2"
+                  className="whitespace-nowrap text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/25 active:scale-95 transition-all px-4 py-2.5 rounded-xl flex items-center gap-2"
                 >
                   <User size={16} /> Đăng nhập
                 </NavLink>
