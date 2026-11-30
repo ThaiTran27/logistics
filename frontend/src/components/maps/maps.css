@@ -130,6 +130,63 @@
   flex-direction: column;
   align-items: center;
   pointer-events: none;
-  transform: translate(-50%, -100%);
-  filter: drop-shadow(0 3px 3px rgb(15 23 42 / 35%));
+  transform: translate(-50%, calc(-100% - 5px));
+  transition: transform 180ms ease-out;
+}
+
+.map-center-pin--moving {
+  transform: translate(-50%, calc(-100% - 13px));
+}
+
+.map-center-pin__drop {
+  position: relative;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 8px;
+  background: #4f46e5;
+  color: #fff;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 28%);
+  transform: rotate(-45deg);
+  transition: transform 180ms ease-out;
+}
+
+.map-center-pin__drop > svg:first-child {
+  transform: rotate(45deg);
+}
+
+.map-center-pin__heart {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  transform: rotate(45deg);
+}
+
+.map-center-pin__tip {
+  width: 0;
+  height: 0;
+  margin-top: -1px;
+  border-top: 8px solid #4f46e5;
+  border-right: 5px solid transparent;
+  border-left: 5px solid transparent;
+  filter: drop-shadow(0 2px 1px rgb(15 23 42 / 16%));
+}
+
+.map-center-pin__ground {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #111827;
+  transform: translateX(-50%);
+  transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+
+.map-center-pin--moving .map-center-pin__ground {
+  opacity: 0.55;
+  transform: translateX(-50%) scale(0.75);
 }

@@ -190,9 +190,9 @@ Sau khi chỉnh biến môi trường, khởi động lại Vite để nạp c�
 
 ### Bản đồ và chỉ đường
 
-Ứng dụng dùng Leaflet làm SDK bản đồ. Nền thường mặc định dùng OpenStreetMap raster tiles qua HTTPS và lớp vệ tinh mặc định dùng Esri World Imagery; cả hai hiển thị attribution trên bản đồ. Các nguồn tile không cần API key, nhưng vẫn phụ thuộc vào mạng và điều khoản/giới hạn sử dụng của nhà cung cấp. Với lưu lượng production cao hoặc yêu cầu tự chủ dữ liệu, nên host TileServer-GL riêng có HTTPS và dữ liệu bản đồ phù hợp.
+Ứng dụng dùng Leaflet làm SDK bản đồ. Nền thường mặc định dùng CARTO Voyager raster tiles qua HTTPS (ghi công OpenStreetMap/CARTO) và lớp vệ tinh mặc định dùng Esri World Imagery; cả hai hiển thị attribution trên bản đồ. Các nguồn tile không cần API key, nhưng vẫn phụ thuộc vào mạng và điều khoản/giới hạn sử dụng của nhà cung cấp. Với lưu lượng production cao hoặc yêu cầu tự chủ dữ liệu, nên host TileServer-GL riêng có HTTPS và dữ liệu bản đồ phù hợp.
 
-Có thể cấu hình các biến sau trong Environment Variables của frontend host rồi redeploy. Tile URL phải truy cập công khai bằng HTTPS từ trình duyệt người dùng. `VITE_MAP_TILE_URL` và `VITE_MAP_TILE_ATTRIBUTION` tùy chọn để dùng tile thường tự host; `VITE_MAP_SATELLITE_TILE_URL` và `VITE_MAP_SATELLITE_ATTRIBUTION` tùy chọn để thay tile vệ tinh. Nếu không đặt, ứng dụng dùng OpenStreetMap/Esri mặc định. Các biến `VITE_*` được nhúng vào bundle khi build, nên đổi biến cần redeploy frontend.
+Có thể cấu hình các biến sau trong Environment Variables của frontend host rồi redeploy. Tile URL phải truy cập công khai bằng HTTPS từ trình duyệt người dùng. `VITE_MAP_TILE_URL` và `VITE_MAP_TILE_ATTRIBUTION` tùy chọn để dùng tile thường tự host; `VITE_MAP_SATELLITE_TILE_URL` và `VITE_MAP_SATELLITE_ATTRIBUTION` tùy chọn để thay tile vệ tinh. Nếu không đặt, ứng dụng dùng CARTO Voyager/Esri mặc định. Các biến `VITE_*` được nhúng vào bundle khi build, nên đổi biến cần redeploy frontend.
 
 Phạm vi tạo đơn được giới hạn ở sáu phường An Hội Đông, An Hội Tây, An Nhơn, Gò Vấp, Hạnh Thông và Thông Tây Hội; backend xác thực cả tọa độ lấy hàng lẫn giao hàng.
 

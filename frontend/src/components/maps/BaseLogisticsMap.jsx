@@ -64,11 +64,15 @@ function MapSizeInvalidator() {
   return null;
 }
 
-function MapCenterChangeHandler({ onCenterChange }) {
+function MapCenterChangeHandler({ onCenterChange, onMapMovingChange }) {
   const map = useMap();
 
   useMapEvents({
+    movestart() {
+      onMapMovingChange?.(true);
+    },
     moveend() {
+      onMapMovingChange?.(false);
       onCenterChange?.(map.getCenter());
     }
   });
@@ -86,6 +90,7 @@ export default function BaseLogisticsMap({
   centerOnPosition,
   onMapClick,
   onCenterChange,
+  onMapMovingChange,
   children,
   title = 'Bản đồ Logistics',
   tileUrl = MAP_TILE_URL,
@@ -127,7 +132,12 @@ export default function BaseLogisticsMap({
         fitRoute={fitRoute}
       />
       <MapSizeInvalidator />
-      {onCenterChange && <MapCenterChangeHandler onCenterChange={onCenterChange} />}
+      {(onCenterChange || onMapMovingChange) && (
+        <MapCenterChangeHandler
+          onCenterChange={onCenterChange}
+          onMapMovingChange={onMapMovingChange}
+        />
+      )}
       <MapCustomMarkers markers={markers} />
       {routePositions.length > 1 && (
         <Polyline
