@@ -43,35 +43,32 @@ function createLoginLockout() {
     return current;
   }
 
-  function check({ ip, identifier, now = Date.now(), windowMs }) {
-    const result = { locked: false, retryAfterSeconds: 0 };
-    for (const key of [keyFor('ip', ip), keyFor('account', identifier)]) {
-      const entry = currentEntry(key, now, windowMs);
-      if (entry.lockedUntil > now) {
-        result.locked = true;
-        result.retryAfterSeconds = Math.max(
-          result.retryAfterSeconds,
-          Math.ceil((entry.lockedUntil - now) / 1000)
-        );
-      }
+  function check({ identifier, now = Date.now(), windowMs }) {
+    const entry = currentEntry(keyFor('account', identifier), now, windowMs);
+    if (entry.lockedUntil > now) {
+      return {
+        locked: true,
+        retryAfterSeconds: Math.ceil((entry.lockedUntil - now) / 1000)
+      };
     }
-    return result;
+    return { locked: false, retryAfterSeconds: 0 };
   }
 
-  function recordFailure({ ip, identifier, now = Date.now(), windowMs, maxFailedAttempts }) {
-    const newlyLockedScopes = [];
+  function recordFailure({ identifier, now = Date.now(), windowMs, maxFailedAttempts }) {
     const retryAfterSeconds = Math.ceil(windowMs / 1000);
-    for (const [scope, value] of [['ip', ip], ['account', identifier]]) {
-      const key = keyFor(scope, value);
-      const entry = currentEntry(key, now, windowMs);
-      if (entry.lockedUntil > now) continue;
-      entry.count += 1;
-      if (entry.count >= maxFailedAttempts) {
-        entry.lockedUntil = now + windowMs;
-        newlyLockedScopes.push(scope);
-      }
-      attempts.set(key, entry);
+    const key = keyFor('account', identifier);
+    const entry = currentEntry(key, now, windowMs);
+    if (entry.lockedUntil > now) {
+      return { locked: false, newlyLockedScopes: [], retryAfterSeconds };
     }
+
+    entry.count += 1;
+    const newlyLockedScopes = [];
+    if (entry.count >= maxFailedAttempts) {
+      entry.lockedUntil = now + windowMs;
+      newlyLockedScopes.push('account');
+    }
+    attempts.set(key, entry);
     return { locked: newlyLockedScopes.length > 0, newlyLockedScopes, retryAfterSeconds };
   }
 

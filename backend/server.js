@@ -1995,7 +1995,6 @@ function recordFailedLogin({ res, email, ip, config }) {
     return res.status(401).json({ success: false, message: 'Sai tên đăng nhập hoặc mật khẩu' });
   }
   const failure = loginLockout.recordFailure({
-    ip,
     identifier: email,
     windowMs: config.windowMs,
     maxFailedAttempts: config.maxFailedAttempts
@@ -2051,7 +2050,6 @@ app.post('/api/login', (req, res) => {
     const lockStatus = demoModeEnabled
       ? { locked: false, retryAfterSeconds: 0 }
       : loginLockout.check({
-        ip,
         identifier: normalizedEmail,
         windowMs: config.windowMs
       });

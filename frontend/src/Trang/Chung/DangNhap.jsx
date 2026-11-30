@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Mail, Lock, LogIn, ArrowLeft, ShieldCheck, AlertCircle,
-  User, Phone, MapPin, UserPlus, Eye, EyeOff, Sparkles, Check, CheckCircle2
+  User, Phone, MapPin, UserPlus, Eye, EyeOff, Sparkles, CheckCircle2
 } from 'lucide-react';
 import { apiFetch as fetch, API_URL } from '../../utils/apiFetch.js';
 import { getWorkspacePath, normalizeRole } from '../../utils/workspaceRoutes.js';
@@ -32,8 +32,17 @@ export default function DangNhap() {
     return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   });
   const [dangXuLy, setDangXuLy] = useState(false);
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (retryAfterSeconds <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setRetryAfterSeconds((remaining) => Math.max(remaining - 1, 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAfterSeconds]);
 
   useEffect(() => {
     if (location.state?.registration === true) return;
@@ -48,11 +57,13 @@ export default function DangNhap() {
     setEmail(demoEmail);
     setPassword('123');
     setLoi('');
+    setRetryAfterSeconds(0);
   };
 
   const xuLyDangNhap = async (e) => {
     e.preventDefault();
     setLoi('');
+    setRetryAfterSeconds(0);
     setDangXuLy(true);
 
     try {
@@ -82,6 +93,9 @@ export default function DangNhap() {
         navigate(getWorkspacePath(normalizedRole));
       } else {
         setLoi(data.message || 'Email hoặc mật khẩu không chính xác!');
+        if (!cheDoDangKy && res.status === 429) {
+          setRetryAfterSeconds(Math.max(0, Number(data.retry_after_seconds) || 0));
+        }
       }
     } catch {
       setLoi('Không thể kết nối đến máy chủ backend. Vui lòng kiểm tra dịch vụ!');
@@ -151,7 +165,7 @@ export default function DangNhap() {
               </button>
               <button
                 type="button"
-                onClick={() => { setCheDoDangKy(true); setLoi(''); }}
+                onClick={() => { setCheDoDangKy(true); setLoi(''); setRetryAfterSeconds(0); }}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
                   cheDoDangKy
                     ? 'bg-white text-blue-700 shadow-sm'
@@ -303,13 +317,20 @@ export default function DangNhap() {
             {loi && (
               <div className="p-3.5 bg-rose-50 text-rose-700 rounded-xl font-bold text-xs flex items-start gap-2.5 border border-rose-200 animate-in fade-in">
                 <AlertCircle size={18} className="shrink-0 mt-0.5 text-rose-600" />
-                <p className="flex-1 leading-relaxed">{loi}</p>
+                <p className="flex-1 leading-relaxed">
+                  {loi}
+                  {retryAfterSeconds > 0 && (
+                    <span className="block mt-1">
+                      Thử lại sau {Math.floor(retryAfterSeconds / 60)}:{String(retryAfterSeconds % 60).padStart(2, '0')}.
+                    </span>
+                  )}
+                </p>
               </div>
             )}
 
             <button
               type="submit"
-              disabled={dangXuLy}
+              disabled={dangXuLy || (!cheDoDangKy && retryAfterSeconds > 0)}
               className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white font-black py-3.5 rounded-xl shadow-lg shadow-blue-600/25 transition-all flex items-center justify-center gap-2 mt-5 disabled:opacity-70 disabled:cursor-not-allowed text-sm"
             >
               {dangXuLy ? (

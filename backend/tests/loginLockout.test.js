@@ -20,7 +20,7 @@ describe('login lockout', () => {
     ])).toMatchObject({ maxFailedAttempts: 5, windowMinutes: 1440 });
   });
 
-  it('locks both IP and normalized account after the configured number of failed logins', () => {
+  it('locks only the normalized account after the configured number of failed logins', () => {
     const lockout = createLoginLockout();
     const params = { ip: '127.0.0.1', identifier: ' Shop@Example.vn ', windowMs: 900000, maxFailedAttempts: 5 };
     for (let attempt = 1; attempt < 5; attempt += 1) {
@@ -28,11 +28,13 @@ describe('login lockout', () => {
     }
     expect(lockout.recordFailure({ ...params, now: 5 })).toMatchObject({
       locked: true,
-      newlyLockedScopes: ['ip', 'account'],
+      newlyLockedScopes: ['account'],
       retryAfterSeconds: 900
     });
     expect(lockout.check({ ...params, identifier: 'shop@example.vn', now: 6 }))
       .toMatchObject({ locked: true, retryAfterSeconds: 900 });
+    expect(lockout.check({ ...params, identifier: 'other@example.vn', now: 6 }))
+      .toMatchObject({ locked: false, retryAfterSeconds: 0 });
   });
 
   it('expires lockouts and can clear the account counter after successful authentication', () => {
@@ -44,7 +46,6 @@ describe('login lockout', () => {
 
     lockout.recordFailure({ ...params, now: 2000 });
     lockout.clearAccount(params.identifier);
-    expect(lockout.check({ ...params, now: 2001 }).locked).toBe(true);
-    expect(lockout.check({ ...params, ip: '127.0.0.2', identifier: params.identifier, now: 2001 }).locked).toBe(false);
+    expect(lockout.check({ ...params, now: 2001 }).locked).toBe(false);
   });
 });

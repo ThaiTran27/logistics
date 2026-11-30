@@ -68,7 +68,7 @@ function localizeResponseErrors(response) {
     if (['CHAT_AI_NOT_CONFIGURED', 'CHAT_AI_PROVIDER_ERROR'].includes(body?.code)) {
       return body;
     }
-    if (response.status >= 500) {
+    if (response.status >= 500 && !body?.message) {
       return { ...body, message: 'Hệ thống đang gặp sự cố, thử lại sau' };
     }
     return body;
