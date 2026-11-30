@@ -4944,6 +4944,11 @@ app.get('/api/driver/live', (req, res) => {
     SELECT d.id, u.full_name, d.shipper_id, d.lat, d.lng, d.route_status, d.created_at
     FROM driver_positions d
     LEFT JOIN users u ON u.id = d.shipper_id
+    INNER JOIN (
+      SELECT shipper_id, MAX(created_at) AS latest_created_at
+      FROM driver_positions
+      GROUP BY shipper_id
+    ) latest ON latest.shipper_id = d.shipper_id AND latest.latest_created_at = d.created_at
     ORDER BY d.created_at DESC
   `;
   db.query(sql, (err, results) => {

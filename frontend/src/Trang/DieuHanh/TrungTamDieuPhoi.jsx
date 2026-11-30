@@ -424,7 +424,7 @@ export default function TrungTamDieuPhoi() {
       void taiDanhSachTaiXe();
       void taiHoSoTaiXe();
     }, 0);
-    fetch(`${API_URL}/api/driver/live`)
+    const loadDriverPositions = () => fetch(`${API_URL}/api/driver/live`)
       .then((response) => response.json())
       .then((data) => {
         if (!data.success || !Array.isArray(data.data)) return;
@@ -440,6 +440,8 @@ export default function TrungTamDieuPhoi() {
         });
       })
       .catch((error) => console.error('Lỗi tải vị trí tài xế:', error));
+    void loadDriverPositions();
+    const positionRefreshTimer = window.setInterval(loadDriverPositions, 30 * 1000);
 
     socket.on('driver_location_changed', (data) => {
       setViTriTaiXeMap(prev => ({
@@ -460,6 +462,7 @@ export default function TrungTamDieuPhoi() {
 
     return () => {
       window.clearTimeout(initialLoadTimer);
+      window.clearInterval(positionRefreshTimer);
       socket.off('driver_location_changed');
       socket.off('order_status_changed', refreshDispatchData);
     };

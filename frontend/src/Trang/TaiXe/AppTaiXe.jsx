@@ -448,6 +448,43 @@ function MotorcycleDriverApp() {
       return null;
     });
   };
+
+  useEffect(() => {
+    if (!driverId || !navigator.geolocation) return undefined;
+    let active = true;
+    let sending = false;
+
+    const publishPresence = () => {
+      if (!active || sending) return;
+      navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+        if (!active || sending) return;
+        sending = true;
+        try {
+          await fetch('/api/driver/location', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              shipper_id: Number(driverId),
+              lat: coords.latitude,
+              lng: coords.longitude,
+              route_status: 'stopped'
+            })
+          });
+        } catch (error) {
+          console.warn('Không thể cập nhật trạng thái trực tuyến:', error);
+        } finally {
+          sending = false;
+        }
+      }, () => {}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 });
+    };
+
+    publishPresence();
+    const presenceTimer = window.setInterval(publishPresence, 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(presenceTimer);
+    };
+  }, [driverId]);
   const moModalGiaoHang = (don) => {
     resetFormErrors();
     const items = Array.isArray(don.order_items) ? don.order_items : [];
