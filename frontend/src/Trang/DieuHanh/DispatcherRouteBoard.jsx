@@ -4,7 +4,7 @@ import {
   Settings2, Truck, Users, X, Zap
 } from 'lucide-react';
 import {
-  GOVAP_MAP_CENTER, GOVAP_WARDS, findGovapWard
+  GOVAP_WARDS, findGovapWard
 } from '../../utils/govapMap.js';
 import { isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import { apiFetch as fetch } from '../../utils/apiFetch.js';
@@ -101,6 +101,11 @@ function calcDistanceKm(position, lat, lng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function getPositionTimestamp(position) {
+  const timestampMs = Number(position?.timestampMs);
+  return Number.isFinite(timestampMs) ? timestampMs : Date.parse(position?.timestamp || '');
+}
+
 function OrderSkeleton() {
   return (
     <div className="space-y-3 p-4" aria-label="Đang tải hàng đợi" aria-busy="true">
@@ -177,7 +182,7 @@ export default function DispatcherRouteBoard({
     && (getWaitingMs(order, now) || 0) >= 20 * 60 * 60 * 1000
   ));
   const onlineDrivers = drivers.filter((driver) => {
-    const timestamp = Date.parse(positions[driver.id]?.timestamp || '');
+    const timestamp = getPositionTimestamp(positions[driver.id]);
     return now > 0 && Number.isFinite(timestamp) && now - timestamp < 15 * 60 * 1000;
   });
   const loadDriverRoute = async (driverId) => {
@@ -231,7 +236,7 @@ export default function DispatcherRouteBoard({
         || ((getWaitingMs(order, now) || 0) >= 20 * 60 * 60 * 1000);
       const expectedRole = taskType === 'delivery' ? 'delivery_driver' : 'pickup_driver';
       const hasOnlineSuggestedDriver = !onlineOnly || drivers.some((driver) => {
-        const timestamp = Date.parse(positions[driver.id]?.timestamp || '');
+        const timestamp = getPositionTimestamp(positions[driver.id]);
         return driver.role === expectedRole
           && now > 0
           && Number.isFinite(timestamp)
@@ -262,7 +267,7 @@ export default function DispatcherRouteBoard({
     const eligible = drivers.filter((driver) => {
       if (driver.role !== taskRole) return false;
       if (onlineOnly) {
-        const positionTimestamp = Date.parse(positions[driver.id]?.timestamp || '');
+        const positionTimestamp = getPositionTimestamp(positions[driver.id]);
         if (!now || !Number.isFinite(positionTimestamp) || now - positionTimestamp >= 15 * 60 * 1000) return false;
       }
       const load = Number(driver.active_count || 0);
@@ -546,7 +551,7 @@ export default function DispatcherRouteBoard({
               {!drivers.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">Chưa có dữ liệu tài xế.</p>}
               {drivers.map((driver) => {
                 const position = positions[driver.id];
-                const timestamp = Date.parse(position?.timestamp || '');
+                const timestamp = getPositionTimestamp(position);
                 const online = now > 0 && Number.isFinite(timestamp) && now - timestamp < 15 * 60 * 1000;
                 const wards = String(driver.service_areas || '').split(',').map((area) => area.trim()).filter(Boolean);
                 return (

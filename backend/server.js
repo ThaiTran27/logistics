@@ -4941,7 +4941,8 @@ app.put('/api/orders/:id/assign', (req, res) => {
 
 app.get('/api/driver/live', (req, res) => {
   const sql = `
-    SELECT d.id, u.full_name, d.shipper_id, d.lat, d.lng, d.route_status, d.created_at
+    SELECT d.id, u.full_name, d.shipper_id, d.lat, d.lng, d.route_status, d.created_at,
+      UNIX_TIMESTAMP(d.created_at) * 1000 AS created_at_ms
     FROM driver_positions d
     LEFT JOIN users u ON u.id = d.shipper_id
     INNER JOIN (
