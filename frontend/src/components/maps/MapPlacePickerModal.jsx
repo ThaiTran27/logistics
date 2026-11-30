@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -18,8 +18,8 @@ import {
 } from '../../utils/govapMap.js';
 import { toMapPosition } from './mapUtils.js';
 
-const BIG_DATA_CLOUD_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
+const ARCGIS_REVERSE_URL = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode';
 const NOMINATIM_MIN_INTERVAL = 1000;
 
 function getInitialCenter(value) {
@@ -28,41 +28,6 @@ function getInitialCenter(value) {
 
 function getCoordinateText(position) {
   return `${position[0].toFixed(6)}, ${position[1].toFixed(6)}`;
-}
-
-function getLocality(addressDetails, bigDataDetails) {
-  const address = addressDetails?.address || {};
-  return address.neighbourhood
-    || address.suburb
-    || address.city_district
-    || address.city
-    || bigDataDetails?.locality
-    || bigDataDetails?.city
-    || bigDataDetails?.principalSubdivision
-    || 'Khu vực Gò Vấp';
-}
-
-function getStreet(addressDetails, bigDataDetails) {
-  const address = addressDetails?.address || {};
-  const road = address.road || address.pedestrian || address.residential || address.footway;
-  return [address.house_number, road].filter(Boolean).join(' ')
-    || road
-    || bigDataDetails?.locality
-    || 'Địa chỉ tại tâm ghim';
-}
-
-function getDetailedAddress(addressDetails, bigDataDetails, fallbackAddress, position) {
-  const fallbackParts = addressDetails
-    ? [getStreet(addressDetails, bigDataDetails), getLocality(addressDetails, bigDataDetails)]
-    : [
-      bigDataDetails?.locality,
-      bigDataDetails?.principalSubdivision,
-      bigDataDetails?.city
-    ];
-  return addressDetails?.display_name
-    || fallbackAddress
-    || fallbackParts.filter(Boolean).join(', ')
-    || `Vị trí ghim (${getCoordinateText(position)})`;
 }
 
 function waitForNominatimSlot(nextRequestAt, signal) {
@@ -104,28 +69,24 @@ async function fetchJson(url, signal, timeoutMs = 1400) {
   }
 }
 
-async function fetchNominatim(url, nextRequestAt, signal) {
+async function fetchNominatimSearch(url, nextRequestAt, signal) {
   await waitForNominatimSlot(nextRequestAt, signal);
   if (signal.aborted) throw new DOMException('The request was aborted.', 'AbortError');
   return fetchJson(url, signal);
 }
 
-function getNominatimAddressUrl(position) {
+function getArcgisReverseUrl(position) {
   const query = new URLSearchParams({
-    format: 'jsonv2',
-    lat: String(position[0]),
-    lon: String(position[1]),
-    zoom: '18',
-    addressdetails: '1'
+    location: `${position[1]},${position[0]}`,
+    f: 'json'
   });
-  return `${NOMINATIM_URL}/reverse?${query}`;
+  return `${ARCGIS_REVERSE_URL}?${query}`;
 }
 
 function toSearchPlace(result, index) {
   const position = toMapPosition([result?.lat, result?.lon]);
-  if (!position) return null;
-  const address = result.display_name
-    || `Vị trí ghim (${getCoordinateText(position)})`;
+  if (!position || !result.display_name) return null;
+  const address = result.display_name;
   return {
     id: `${result.place_id || 'nominatim'}-${index}`,
     position,
@@ -134,6 +95,19 @@ function toSearchPlace(result, index) {
     address
   };
 }
+
+const MapCenterPin = memo(function MapCenterPin() {
+  return (
+    <div className="map-center-pin" aria-hidden="true">
+      <span className="map-center-pin__drop">
+        <Package size={18} strokeWidth={2.2} />
+        <Heart className="map-center-pin__heart" size={9} fill="white" strokeWidth={2.5} />
+      </span>
+      <span className="map-center-pin__tip" />
+      <span className="map-center-pin__ground" />
+    </div>
+  );
+});
 
 export default function MapPlacePickerModal({
   title,
@@ -144,19 +118,15 @@ export default function MapPlacePickerModal({
 }) {
   const [initialCenter] = useState(() => getInitialCenter(value));
   const [center, setCenter] = useState(initialCenter);
-  const [fallbackAddress, setFallbackAddress] = useState(value?.address || '');
-  const [addressDetails, setAddressDetails] = useState(null);
-  const [bigDataDetails, setBigDataDetails] = useState(null);
+  const [flyToPosition, setFlyToPosition] = useState(null);
+  const [arcgisAddress, setArcgisAddress] = useState(null);
   const [selectedChoice, setSelectedChoice] = useState('address');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isSearchLoading, setIsSearchLoading] = useState(false);
-  const [isMapMoving, setIsMapMoving] = useState(false);
-  const [isLookupLoading, setIsLookupLoading] = useState(true);
   const [lookupError, setLookupError] = useState('');
   const nextNominatimRequestAt = useRef(0);
-  const isInitialLookup = useRef(true);
   const centerRef = useRef(initialCenter);
   const searchInputRef = useRef(null);
   const isWithinServiceArea = isWithinGovapServiceArea(center[0], center[1]);
@@ -164,26 +134,29 @@ export default function MapPlacePickerModal({
   const isShortSearch = searchOpen && searchQuery.trim().length > 0
     && searchQuery.trim().length < 3;
   const coordinateText = getCoordinateText(center);
-  const detailedAddress = getDetailedAddress(
-    addressDetails,
-    bigDataDetails,
-    fallbackAddress,
-    center
-  );
-  const locality = getLocality(addressDetails, bigDataDetails);
-  const street = getStreet(addressDetails, bigDataDetails);
+  const shortLabel = arcgisAddress?.ShortLabel || arcgisAddress?.Address || '';
+  const locality = [
+    arcgisAddress?.Neighborhood,
+    arcgisAddress?.District,
+    arcgisAddress?.City
+  ].filter(Boolean).join(', ');
+  const areaName = [arcgisAddress?.District, arcgisAddress?.City]
+    .filter(Boolean)
+    .join(', ');
   const choices = useMemo(() => ([
     {
       id: 'address',
-      primary: detailedAddress,
-      detail: [street, locality].filter(Boolean).join(', '),
-      address: detailedAddress
+      primary: shortLabel,
+      detail: locality,
+      address: shortLabel
     },
     {
       id: 'area',
-      primary: street,
-      detail: `Tên đường / Phường · ${locality}`,
-      address: [street, locality].filter(Boolean).join(', ')
+      primary: areaName,
+      detail: [arcgisAddress?.Neighborhood, arcgisAddress?.District, arcgisAddress?.City]
+        .filter(Boolean)
+        .join(', '),
+      address: areaName
     },
     {
       id: 'coordinates',
@@ -191,23 +164,27 @@ export default function MapPlacePickerModal({
       detail: coordinateText,
       address: `Tọa độ GPS: ${coordinateText}`
     }
-  ]), [coordinateText, detailedAddress, locality, street]);
+  ]), [
+    arcgisAddress?.City,
+    arcgisAddress?.District,
+    arcgisAddress?.Neighborhood,
+    areaName,
+    coordinateText,
+    locality,
+    shortLabel
+  ]);
   const selectedAddress = choices.find((choice) => choice.id === selectedChoice)?.address
-    || choices[0].address;
+    || choices.find((choice) => choice.id === 'coordinates').address;
 
   const handleCenterChange = useCallback(({ lat, lng }) => {
     const position = toMapPosition([lat, lng]);
     if (!position) return;
-    if (Math.abs(centerRef.current[0] - position[0]) < 1e-6
-      && Math.abs(centerRef.current[1] - position[1]) < 1e-6) return;
+    if (centerRef.current[0] === position[0] && centerRef.current[1] === position[1]) return;
     centerRef.current = position;
     setCenter(position);
-    setAddressDetails(null);
-    setBigDataDetails(null);
-    setFallbackAddress('');
+    setArcgisAddress(null);
     setSelectedChoice('address');
     setSearchResults([]);
-    setIsLookupLoading(true);
     setLookupError('');
   }, []);
 
@@ -226,40 +203,25 @@ export default function MapPlacePickerModal({
 
   useEffect(() => {
     const controller = new AbortController();
-    const delay = isInitialLookup.current ? 0 : 400;
-    isInitialLookup.current = false;
-    const timeoutId = window.setTimeout(() => {
-      setIsLookupLoading(true);
-      setLookupError('');
-      const coordinateQuery = new URLSearchParams({
-        latitude: String(center[0]),
-        longitude: String(center[1]),
-        localityLanguage: 'vi'
-      });
-      const lookups = [
-        fetchJson(`${BIG_DATA_CLOUD_URL}?${coordinateQuery}`, controller.signal)
-          .then((result) => {
-            if (!controller.signal.aborted) setBigDataDetails(result);
-          }),
-        fetchNominatim(
-          getNominatimAddressUrl(center),
-          nextNominatimRequestAt,
-          controller.signal
-        ).then((result) => {
-          if (!controller.signal.aborted) setAddressDetails(result);
-        })
-      ];
-      Promise.allSettled(lookups).then((results) => {
-        if (controller.signal.aborted) return;
-        setIsLookupLoading(false);
-        if (results.every((result) => result.status === 'rejected')) {
-          setLookupError('Không lấy được địa chỉ; bạn vẫn có thể xác nhận bằng tọa độ GPS.');
+    fetchJson(getArcgisReverseUrl(center), controller.signal)
+      .then((result) => {
+        if (result.error) {
+          throw new Error(result.error.message || 'ArcGIS không trả về địa chỉ.');
+        }
+        if (!controller.signal.aborted) {
+          setArcgisAddress(result.address || null);
+          if (!result.address?.ShortLabel && !result.address?.Address) {
+            setLookupError('ArcGIS không tìm thấy tên đường cho vị trí này.');
+          }
+        }
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError' && !controller.signal.aborted) {
+          setArcgisAddress(null);
+          setLookupError(error.message || 'Không thể lấy địa chỉ từ ArcGIS.');
         }
       });
-    }, delay);
-
     return () => {
-      window.clearTimeout(timeoutId);
       controller.abort();
     };
   }, [center]);
@@ -279,7 +241,7 @@ export default function MapPlacePickerModal({
           viewbox: GOVAP_MAP_BOUNDS.toBBoxString(),
           bounded: '1'
         });
-        const results = await fetchNominatim(
+        const results = await fetchNominatimSearch(
           `${NOMINATIM_URL}/search?${query}`,
           nextNominatimRequestAt,
           controller.signal
@@ -312,14 +274,7 @@ export default function MapPlacePickerModal({
       ({ coords }) => {
         const position = toMapPosition([coords.latitude, coords.longitude]);
         if (!position) return;
-        centerRef.current = position;
-        setCenter(position);
-        setAddressDetails(null);
-        setBigDataDetails(null);
-        setFallbackAddress('');
-        setSelectedChoice('address');
-        setSearchResults([]);
-        setIsLookupLoading(true);
+        setFlyToPosition(position);
       },
       (error) => setLookupError(error.message || 'Không thể lấy vị trí GPS.'),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
@@ -327,16 +282,11 @@ export default function MapPlacePickerModal({
   };
 
   const selectSearchResult = (place) => {
-    centerRef.current = place.position;
-    setCenter(place.position);
-    setFallbackAddress(place.address);
-    setSelectedChoice('address');
-    setAddressDetails(null);
-    setBigDataDetails(null);
-    setIsLookupLoading(true);
+    setFlyToPosition(place.position);
     setSearchOpen(false);
     setSearchQuery('');
     setSearchResults([]);
+    setSelectedChoice('address');
   };
 
   const confirmLocation = () => {
@@ -356,13 +306,14 @@ export default function MapPlacePickerModal({
     >
       <div className="relative min-h-0 flex-1">
         <BaseLogisticsMap
-          center={center}
+          center={initialCenter}
+          flyToPosition={flyToPosition}
           zoom={16}
           className="h-full w-full"
           fitRoute={false}
           showControls={false}
           onCenterChange={handleCenterChange}
-          onMapMovingChange={setIsMapMoving}
+          updateViewport={false}
           title={modalTitle}
         />
         <button
@@ -382,14 +333,7 @@ export default function MapPlacePickerModal({
         >
           <LocateFixed size={20} />
         </button>
-        <div className={`map-center-pin ${isMapMoving ? 'map-center-pin--moving' : ''}`} aria-hidden="true">
-          <span className="map-center-pin__drop">
-            <Package size={18} strokeWidth={2.2} />
-            <Heart className="map-center-pin__heart" size={9} fill="white" strokeWidth={2.5} />
-          </span>
-          <span className="map-center-pin__tip" />
-          <span className="map-center-pin__ground" />
-        </div>
+        <MapCenterPin />
       </div>
 
       <section className="relative z-10 flex max-h-[58vh] shrink-0 flex-col rounded-t-3xl border-t border-indigo-100 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_24px_rgba(79,70,229,0.12)] sm:px-6">
@@ -470,6 +414,7 @@ export default function MapPlacePickerModal({
               </button>
             ))}
             {choices.map((choice) => {
+              if (!choice.primary) return null;
               const isSelected = selectedChoice === choice.id;
               return (
                 <button
@@ -491,11 +436,6 @@ export default function MapPlacePickerModal({
               );
             })}
           </div>
-          {isLookupLoading && !searchOpen && (
-            <p role="status" className="py-1 text-center text-xs text-slate-400">
-              Đang cập nhật địa chỉ...
-            </p>
-          )}
           {lookupError && (
             <p role="status" className="mt-1 text-center text-xs text-amber-700">{lookupError}</p>
           )}

@@ -192,7 +192,7 @@ Sau khi chỉnh biến môi trường, khởi động lại Vite để nạp c�
 
 Ứng dụng dùng Leaflet làm SDK bản đồ. Nền thường mặc định dùng OpenStreetMap raster tiles qua HTTPS và lớp vệ tinh mặc định dùng Esri World Imagery; cả hai hiển thị attribution trên bản đồ. Các nguồn tile không cần API key, nhưng vẫn phụ thuộc vào mạng và điều khoản/giới hạn sử dụng của nhà cung cấp. Với lưu lượng production cao hoặc yêu cầu tự chủ dữ liệu, nên host TileServer-GL riêng có HTTPS và dữ liệu bản đồ phù hợp.
 
-Có thể cấu hình `VITE_MAP_SATELLITE_TILE_URL` và `VITE_MAP_SATELLITE_ATTRIBUTION` trong Environment Variables của frontend host để thay tile vệ tinh. Tile đường phố mặc định là OpenStreetMap và không cần API key; bộ chọn địa chỉ dùng BigDataCloud cùng Nominatim để phân giải địa chỉ. Nominatim được gọi tối đa một lần mỗi giây theo chính sách sử dụng.
+Có thể cấu hình `VITE_MAP_SATELLITE_TILE_URL` và `VITE_MAP_SATELLITE_ATTRIBUTION` trong Environment Variables của frontend host để thay tile vệ tinh. Tile đường phố mặc định là OpenStreetMap và không cần API key; bộ chọn địa chỉ dùng ArcGIS World Geocoding để phân giải ngược tọa độ, còn Nominatim chỉ dùng cho tìm kiếm địa chỉ.
 
 Phạm vi tạo đơn được giới hạn ở sáu phường An Hội Đông, An Hội Tây, An Nhơn, Gò Vấp, Hạnh Thông và Thông Tây Hội; backend xác thực cả tọa độ lấy hàng lẫn giao hàng.
 

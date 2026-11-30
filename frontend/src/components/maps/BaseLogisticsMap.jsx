@@ -35,6 +35,17 @@ function MapViewportUpdater({ center, zoom, routePositions, fitRoute }) {
   return null;
 }
 
+function MapFlyToPosition({ position, zoom }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const target = toMapPosition(position);
+    if (target) map.flyTo(target, zoom);
+  }, [map, position, zoom]);
+
+  return null;
+}
+
 function MapClickHandler({ onMapClick }) {
   useMapEvents({
     click(event) {
@@ -64,15 +75,11 @@ function MapSizeInvalidator() {
   return null;
 }
 
-function MapCenterChangeHandler({ onCenterChange, onMapMovingChange }) {
+function MapCenterChangeHandler({ onCenterChange }) {
   const map = useMap();
 
   useMapEvents({
-    movestart() {
-      onMapMovingChange?.(true);
-    },
     moveend() {
-      onMapMovingChange?.(false);
       onCenterChange?.(map.getCenter());
     }
   });
@@ -90,13 +97,14 @@ export default function BaseLogisticsMap({
   centerOnPosition,
   onMapClick,
   onCenterChange,
-  onMapMovingChange,
+  flyToPosition,
   children,
   title = 'Bản đồ Logistics',
   tileUrl = MAP_TILE_URL,
   satelliteTileUrl = SATELLITE_TILE_URL,
   showControls = true,
-  scrollWheelZoom = true
+  scrollWheelZoom = true,
+  updateViewport = true
 }) {
   const [isSatellite, setIsSatellite] = useState(false);
   const mapCenter = toMapPosition(center) || GOVAP_MAP_CENTER;
@@ -125,19 +133,17 @@ export default function BaseLogisticsMap({
         attribution={isSatellite ? SATELLITE_ATTRIBUTION : MAP_ATTRIBUTION}
         maxZoom={19}
       />
-      <MapViewportUpdater
-        center={mapCenter}
-        zoom={zoom}
-        routePositions={routePositions}
-        fitRoute={fitRoute}
-      />
-      <MapSizeInvalidator />
-      {(onCenterChange || onMapMovingChange) && (
-        <MapCenterChangeHandler
-          onCenterChange={onCenterChange}
-          onMapMovingChange={onMapMovingChange}
+      {updateViewport && (
+        <MapViewportUpdater
+          center={mapCenter}
+          zoom={zoom}
+          routePositions={routePositions}
+          fitRoute={fitRoute}
         />
       )}
+      {flyToPosition && <MapFlyToPosition position={flyToPosition} zoom={zoom} />}
+      <MapSizeInvalidator />
+      {onCenterChange && <MapCenterChangeHandler onCenterChange={onCenterChange} />}
       <MapCustomMarkers markers={markers} />
       {routePositions.length > 1 && (
         <Polyline
