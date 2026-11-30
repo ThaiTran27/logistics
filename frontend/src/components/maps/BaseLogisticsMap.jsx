@@ -1,94 +1,57 @@
-import { useEffect, useMemo, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { MapContainer, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
-import { GOVAP_MAP_CENTER, MAP_ATTRIBUTION, MAP_TILE_URL } from '../../utils/govapMap.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AttributionControl, Map } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import MapCustomMarkers from './MapCustomMarkers.jsx';
 import MapFloatingControls from './MapFloatingControls.jsx';
 import { toMapPosition } from './mapUtils.js';
 import './maps.css';
 
-const SATELLITE_TILE_URL = import.meta.env.VITE_MAP_SATELLITE_TILE_URL
-  || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const SATELLITE_ATTRIBUTION = import.meta.env.VITE_MAP_SATELLITE_ATTRIBUTION
-  || 'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
-
-function MapViewportUpdater({ center, zoom, routePositions, fitRoute }) {
-  const map = useMap();
-  const routeKey = routePositions.map(([lat, lng]) => `${lat},${lng}`).join('|');
-  const centerKey = center.join(',');
-
-  useEffect(() => {
-    const positions = routeKey
-      ? routeKey.split('|').map((position) => position.split(',').map(Number))
-      : [];
-    if (fitRoute && positions.length > 1) {
-      map.fitBounds(L.latLngBounds(positions), { padding: [44, 44], maxZoom: zoom });
-    } else if (positions.length === 1) {
-      map.setView(positions[0], zoom);
-    } else {
-      const position = toMapPosition(centerKey.split(','));
-      if (position) map.setView(position, zoom);
+const VECTOR_STYLE_URL = import.meta.env.VITE_MAP_STYLE_URL
+  || 'https://tiles.openfreemap.org/styles/liberty';
+const SATELLITE_STYLE = {
+  version: 8,
+  sources: {
+    satellite: {
+      type: 'raster',
+      tiles: [
+        import.meta.env.VITE_MAP_SATELLITE_TILE_URL
+          || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+      ],
+      tileSize: 256,
+      attribution: import.meta.env.VITE_MAP_SATELLITE_ATTRIBUTION
+        || 'Tiles &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community'
     }
-  }, [centerKey, fitRoute, map, routeKey, zoom]);
+  },
+  layers: [{ id: 'satellite-imagery', type: 'raster', source: 'satellite' }]
+};
+const ROUTE_SOURCE_ID = 'logistics-route';
+const ROUTE_LAYER_ID = 'logistics-route-line';
 
-  return null;
-}
-
-function MapFlyToPosition({ position, zoom }) {
-  const map = useMap();
-
-  useEffect(() => {
-    const target = toMapPosition(position);
-    if (target) map.flyTo(target, zoom);
-  }, [map, position, zoom]);
-
-  return null;
-}
-
-function MapClickHandler({ onMapClick }) {
-  useMapEvents({
-    click(event) {
-      onMapClick?.(event.latlng);
-    }
+function getRouteBounds(routePositions) {
+  const coordinates = routePositions.map(([latitude, longitude]) => [longitude, latitude]);
+  return coordinates.reduce((bounds, [longitude, latitude]) => ({
+    minLongitude: Math.min(bounds.minLongitude, longitude),
+    minLatitude: Math.min(bounds.minLatitude, latitude),
+    maxLongitude: Math.max(bounds.maxLongitude, longitude),
+    maxLatitude: Math.max(bounds.maxLatitude, latitude)
+  }), {
+    minLongitude: Infinity,
+    minLatitude: Infinity,
+    maxLongitude: -Infinity,
+    maxLatitude: -Infinity
   });
-  return null;
 }
 
-function MapSizeInvalidator() {
-  const map = useMap();
-
-  useEffect(() => {
-    const invalidateSize = () => map.invalidateSize({ pan: false });
-    const timeoutId = window.setTimeout(invalidateSize, 0);
-    const observer = new ResizeObserver(invalidateSize);
-    observer.observe(map.getContainer());
-    window.addEventListener('resize', invalidateSize);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      observer.disconnect();
-      window.removeEventListener('resize', invalidateSize);
-    };
-  }, [map]);
-
-  return null;
-}
-
-function MapCenterChangeHandler({ onCenterChange, onMapMovingChange }) {
-  const map = useMap();
-
-  useMapEvents({
-    movestart() {
-      onMapMovingChange?.(true);
-    },
-    moveend() {
-      onMapMovingChange?.(false);
-      onCenterChange?.(map.getCenter());
+function getRouteFeature(routePositions) {
+  return {
+    type: 'Feature',
+    properties: {},
+    geometry: {
+      type: 'LineString',
+      coordinates: routePositions.map(([latitude, longitude]) => [longitude, latitude])
     }
-  });
-
-  return null;
+  };
 }
 
 export default function BaseLogisticsMap({
@@ -105,71 +68,167 @@ export default function BaseLogisticsMap({
   flyToPosition,
   children,
   title = 'Bản đồ Logistics',
-  tileUrl = MAP_TILE_URL,
-  satelliteTileUrl = SATELLITE_TILE_URL,
   showControls = true,
   scrollWheelZoom = true,
   updateViewport = true
 }) {
+  const mapContainerRef = useRef(null);
+  const callbacksRef = useRef({});
+  const initialOptionsRef = useRef({
+    center: toMapPosition(center) || GOVAP_MAP_CENTER,
+    zoom,
+    scrollWheelZoom
+  });
+  const [mapInstance, setMapInstance] = useState(null);
   const [isSatellite, setIsSatellite] = useState(false);
   const mapCenter = toMapPosition(center) || GOVAP_MAP_CENTER;
   const routePositions = useMemo(
     () => route.map(toMapPosition).filter(Boolean),
     [route]
   );
+  const centerKey = mapCenter.join(',');
+  const routeKey = routePositions.map(([latitude, longitude]) => `${latitude},${longitude}`).join('|');
   const gpsTarget = centerOnPosition
     || markers.find((marker) => marker.type === 'driver')?.position
     || null;
 
+  useEffect(() => {
+    callbacksRef.current = { onMapClick, onCenterChange, onMapMovingChange };
+  }, [onCenterChange, onMapClick, onMapMovingChange]);
+
+  useEffect(() => {
+    if (!mapContainerRef.current) return undefined;
+    const [latitude, longitude] = initialOptionsRef.current.center;
+    const map = new Map({
+      container: mapContainerRef.current,
+      style: VECTOR_STYLE_URL,
+      center: [longitude, latitude],
+      zoom: initialOptionsRef.current.zoom,
+      attributionControl: false,
+      scrollZoom: initialOptionsRef.current.scrollWheelZoom,
+      dragRotate: true,
+      touchZoomRotate: true,
+      cooperativeGestures: false,
+      pitchWithRotate: false,
+      maxPitch: 0
+    });
+    map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
+
+    const onLoad = () => setMapInstance(map);
+    const onClick = (event) => callbacksRef.current.onMapClick?.(event.lngLat);
+    const onMoveStart = () => callbacksRef.current.onMapMovingChange?.(true);
+    const onMoveEnd = () => {
+      callbacksRef.current.onMapMovingChange?.(false);
+      callbacksRef.current.onCenterChange?.(map.getCenter());
+    };
+    const onWindowResize = () => map.resize();
+    map.on('load', onLoad);
+    map.on('click', onClick);
+    map.on('movestart', onMoveStart);
+    map.on('moveend', onMoveEnd);
+
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(mapContainerRef.current);
+    window.addEventListener('resize', onWindowResize);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', onWindowResize);
+      map.off('load', onLoad);
+      map.off('click', onClick);
+      map.off('movestart', onMoveStart);
+      map.off('moveend', onMoveEnd);
+      map.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapInstance || !updateViewport) return;
+    if (fitRoute && routePositions.length > 1) {
+      const bounds = getRouteBounds(routePositions);
+      mapInstance.fitBounds([
+        [bounds.minLongitude, bounds.minLatitude],
+        [bounds.maxLongitude, bounds.maxLatitude]
+      ], { padding: 44, maxZoom: zoom, duration: 0 });
+    } else if (routePositions.length === 1) {
+      const [latitude, longitude] = routePositions[0];
+      mapInstance.jumpTo({ center: [longitude, latitude], zoom });
+    } else {
+      const position = toMapPosition(centerKey.split(','));
+      if (position) mapInstance.jumpTo({ center: [position[1], position[0]], zoom });
+    }
+  }, [centerKey, fitRoute, mapInstance, routeKey, routePositions, updateViewport, zoom]);
+
+  useEffect(() => {
+    if (!mapInstance || !flyToPosition) return;
+    const target = toMapPosition(flyToPosition);
+    if (target) {
+      mapInstance.flyTo({
+        center: [target[1], target[0]],
+        zoom,
+        duration: 700,
+        essential: true
+      });
+    }
+  }, [flyToPosition, mapInstance, zoom]);
+
+  useEffect(() => {
+    if (!mapInstance) return undefined;
+    const updateRouteLayer = () => {
+      if (!mapInstance.isStyleLoaded()) return;
+      if (routePositions.length < 2) {
+        if (mapInstance.getLayer(ROUTE_LAYER_ID)) mapInstance.removeLayer(ROUTE_LAYER_ID);
+        if (mapInstance.getSource(ROUTE_SOURCE_ID)) mapInstance.removeSource(ROUTE_SOURCE_ID);
+        return;
+      }
+
+      const feature = getRouteFeature(routePositions);
+      const source = mapInstance.getSource(ROUTE_SOURCE_ID);
+      if (source) {
+        source.setData(feature);
+      } else {
+        mapInstance.addSource(ROUTE_SOURCE_ID, {
+          type: 'geojson',
+          data: feature
+        });
+        mapInstance.addLayer({
+          id: ROUTE_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#2563eb',
+            'line-width': 5,
+            'line-opacity': 0.82
+          }
+        });
+      }
+    };
+
+    mapInstance.on('style.load', updateRouteLayer);
+    updateRouteLayer();
+    return () => mapInstance.off('style.load', updateRouteLayer);
+  }, [mapInstance, routeKey, routePositions]);
+
+  const toggleSatellite = () => {
+    const nextIsSatellite = !isSatellite;
+    setIsSatellite(nextIsSatellite);
+    mapInstance?.setStyle(nextIsSatellite ? SATELLITE_STYLE : VECTOR_STYLE_URL);
+  };
+
   return (
-    <MapContainer
-      center={mapCenter}
-      zoom={zoom}
-      className={`logistics-map ${isSatellite ? 'logistics-map--satellite' : ''} ${className}`}
-      aria-label={title}
-      zoomControl={false}
-      attributionControl
-      scrollWheelZoom={scrollWheelZoom}
-      keyboard
-    >
-      <TileLayer
-        key={isSatellite ? 'satellite' : 'silver'}
-        url={isSatellite ? satelliteTileUrl : tileUrl}
-        attribution={isSatellite ? SATELLITE_ATTRIBUTION : MAP_ATTRIBUTION}
-        maxZoom={19}
-      />
-      {updateViewport && (
-        <MapViewportUpdater
-          center={mapCenter}
-          zoom={zoom}
-          routePositions={routePositions}
-          fitRoute={fitRoute}
-        />
-      )}
-      {flyToPosition && <MapFlyToPosition position={flyToPosition} zoom={zoom} />}
-      <MapSizeInvalidator />
-      {(onCenterChange || onMapMovingChange) && (
-        <MapCenterChangeHandler
-          onCenterChange={onCenterChange}
-          onMapMovingChange={onMapMovingChange}
-        />
-      )}
-      <MapCustomMarkers markers={markers} />
-      {routePositions.length > 1 && (
-        <Polyline
-          positions={routePositions}
-          pathOptions={{ color: '#2563eb', weight: 5, opacity: 0.82, lineCap: 'round', lineJoin: 'round' }}
-        />
-      )}
-      {showControls && (
+    <div className={`logistics-map ${isSatellite ? 'logistics-map--satellite' : ''} ${className}`} aria-label={title}>
+      <div ref={mapContainerRef} className="logistics-map__canvas" />
+      <MapCustomMarkers map={mapInstance} markers={markers} />
+      {showControls && mapInstance && (
         <MapFloatingControls
+          map={mapInstance}
           isSatellite={isSatellite}
-          onToggleSatellite={() => setIsSatellite((current) => !current)}
+          onToggleSatellite={toggleSatellite}
           centerPosition={gpsTarget}
         />
       )}
-      {onMapClick && <MapClickHandler onMapClick={onMapClick} />}
       {children}
-    </MapContainer>
+    </div>
   );
 }

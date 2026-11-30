@@ -1,20 +1,25 @@
 import { useState } from 'react';
 import { Layers, LocateFixed } from 'lucide-react';
-import { useMap } from 'react-leaflet';
 import { toMapPosition } from './mapUtils.js';
 
 export default function MapFloatingControls({
+  map,
   isSatellite,
   onToggleSatellite,
   centerPosition
 }) {
-  const map = useMap();
   const [gpsError, setGpsError] = useState('');
 
   const centerMap = (position) => {
+    if (!map) return false;
     const coordinates = toMapPosition(position);
     if (!coordinates) return false;
-    map.flyTo(coordinates, Math.max(map.getZoom(), 15), { duration: 0.6 });
+    map.flyTo({
+      center: [coordinates[1], coordinates[0]],
+      zoom: Math.max(map.getZoom(), 15),
+      duration: 600,
+      essential: true
+    });
     setGpsError('');
     return true;
   };
@@ -34,7 +39,7 @@ export default function MapFloatingControls({
   };
 
   return (
-    <div className="leaflet-top leaflet-right logistics-map-controls">
+    <div className="logistics-map-controls">
       <div className="logistics-map-controls__group" role="group" aria-label="Điều khiển bản đồ">
         <button
           type="button"

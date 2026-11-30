@@ -1,29 +1,35 @@
 .logistics-map {
+  position: relative;
+  overflow: hidden;
   min-height: 100%;
-  background: #f1f3f5;
+  background: #f4f5f7;
   font: inherit;
 }
 
-.logistics-map .leaflet-tile-pane {
-  filter: grayscale(0.35) brightness(1.06) contrast(0.92) saturate(0.85);
+.logistics-map__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
-.logistics-map--satellite .leaflet-tile-pane {
-  filter: none;
+.logistics-map .maplibregl-canvas {
+  outline: none;
 }
 
-.logistics-map .leaflet-control-attribution {
-  border-radius: 5px 0 0 0;
-  background: rgb(255 255 255 / 84%);
+.logistics-map .maplibregl-ctrl-attrib {
+  border-radius: 5px 0 0;
+  background: rgb(255 255 255 / 88%);
   color: #475569;
   font-size: 9px;
 }
 
-.logistics-map .leaflet-control-attribution a {
+.logistics-map .maplibregl-ctrl-attrib a {
   color: #334155;
 }
 
 .logistics-map-controls {
+  position: absolute;
   top: 12px;
   right: 12px;
   z-index: 1000;
@@ -70,8 +76,29 @@
 }
 
 .logistics-marker {
+  display: block;
+  overflow: visible;
   border: 0;
   background: transparent;
+  cursor: pointer;
+}
+
+.logistics-marker--pickup,
+.logistics-marker--dropoff,
+.logistics-marker--location {
+  width: 38px;
+  height: 48px;
+}
+
+.logistics-marker--driver {
+  width: 44px;
+  height: 44px;
+}
+
+.logistics-marker--user {
+  width: 18px;
+  height: 18px;
+  cursor: default;
 }
 
 .logistics-marker__pin {
@@ -137,6 +164,16 @@
 .logistics-map--satellite .logistics-marker__vehicle {
   border-color: #fff;
   box-shadow: 0 3px 10px rgb(0 0 0 / 60%);
+}
+
+.logistics-map .maplibregl-ctrl-bottom-right {
+  right: 0;
+  bottom: 0;
+}
+
+.logistics-map .maplibregl-ctrl-attrib-button {
+  width: 20px;
+  height: 20px;
 }
 
 .map-center-pin {

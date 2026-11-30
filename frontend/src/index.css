@@ -314,22 +314,6 @@ button, a, input, select, textarea {
 	}
 }
 
-/* Leaflet map custom look */
-.leaflet-container {
-  font-family: inherit;
-}
-
-.leaflet-popup-content-wrapper {
-  border-radius: 1rem !important;
-  box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.15) !important;
-  border: 1px solid #e2e8f0 !important;
-  padding: 4px !important;
-}
-
-.leaflet-popup-tip {
-  box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.15) !important;
-}
-
 /* Keep the html5-qrcode controls readable on the dark camera panel. */
 #camera-reader {
 	color: #e2e8f0;
