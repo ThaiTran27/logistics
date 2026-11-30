@@ -432,7 +432,7 @@ export default function TrungTamDieuPhoi() {
           const next = { ...current };
           data.data.forEach((position) => {
             const previous = next[position.shipper_id];
-            if (!previous || new Date(position.created_at) > new Date(previous.timestamp)) {
+            if (!previous || Number(position.created_at_ms) >= Number(previous.timestampMs || Date.parse(previous.timestamp))) {
               next[position.shipper_id] = {
                 lat: Number(position.lat),
                 lng: Number(position.lng),

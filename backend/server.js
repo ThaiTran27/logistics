@@ -781,7 +781,7 @@ io.on('connection', (socket) => {
        )
        LIMIT 1`,
       [authUser.id, latitude, longitude, payload.route_status || 'moving', orderId, authUser.id, authUser.id, authUser.id, authUser.id],
-      (err, result) => {
+      (err) => {
         if (err) {
           console.error('Lỗi lưu vị trí tài xế realtime:', err);
           return;
@@ -5034,32 +5034,33 @@ app.post('/api/driver/location', (req, res) => {
     emitPosition();
   });
 
-  app.delete('/api/driver/location', (req, res) => {
-    const driverId = Number(req.authUser.id);
-    if (!Number.isInteger(driverId) || driverId <= 0 || !driverRoles.has(req.authRole || normalizeRole(req.authUser.role))) {
-      return res.status(400).json({ success: false, message: 'Tài khoản tài xế không hợp lệ.' });
-    }
-    db.query(
-      `UPDATE driver_positions
-       SET route_status = 'offline'
-       WHERE id = (
-         SELECT latest.id FROM (
-           SELECT id FROM driver_positions
-           WHERE shipper_id = ?
-           ORDER BY created_at DESC, id DESC
-           LIMIT 1
-         ) latest
-       )`,
-      [driverId],
-      (err) => {
-        if (err) {
-          console.error('Lỗi cập nhật trạng thái ngoại tuyến:', err);
-          return res.status(500).json({ success: false, message: 'Không thể cập nhật trạng thái ngoại tuyến.' });
-        }
-        return res.json({ success: true, message: 'Đã chuyển tài xế sang ngoại tuyến.' });
+});
+
+app.delete('/api/driver/location', (req, res) => {
+  const driverId = Number(req.authUser.id);
+  if (!Number.isInteger(driverId) || driverId <= 0 || !driverRoles.has(req.authRole || normalizeRole(req.authUser.role))) {
+    return res.status(400).json({ success: false, message: 'Tài khoản tài xế không hợp lệ.' });
+  }
+  db.query(
+    `UPDATE driver_positions
+     SET route_status = 'offline'
+     WHERE shipper_id = ?
+     ORDER BY created_at DESC, id DESC
+     LIMIT 1`,
+    [driverId],
+    (err) => {
+      if (err) {
+        console.error('Lỗi cập nhật trạng thái ngoại tuyến:', err);
+        return res.status(500).json({ success: false, message: 'Không thể cập nhật trạng thái ngoại tuyến.' });
       }
-    );
-  });
+      io.to('fleet_tracking').emit('driver_location_changed', {
+        shipper_id: driverId,
+        route_status: 'offline',
+        timestamp: new Date()
+      });
+      return res.json({ success: true, message: 'Đã chuyển tài xế sang ngoại tuyến.' });
+    }
+  );
 });
 
 app.get('/api/orders/shipper/:id', (req, res) => {
