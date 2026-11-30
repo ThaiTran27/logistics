@@ -300,7 +300,8 @@ export default function DieuHuongChinh() {
   const showAttendanceShortcut = userRole
     && allowedRolesByPath[location.pathname]?.includes(normalizedUserRole)
     && !isPublicCustomerPage
-    && location.pathname !== '/cham-cong';
+    && location.pathname !== '/cham-cong'
+    && location.pathname !== '/cua-hang';
 
   return (
     <>

@@ -1,12 +1,12 @@
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import * as XLSX from 'xlsx';
 import { Store, PackagePlus, ListOrdered, Wallet, LogOut, User, Phone, MapPin, DollarSign, Clock, Truck, CheckCircle, AlertCircle, PackageSearch, Scale, Calculator, Eye, X, Box, MapPinned, Printer, Camera, Zap, ShieldAlert, Navigation, Bell, FileSpreadsheet, Download, Upload, KeyRound, Webhook, Copy, RotateCw } from 'lucide-react';
 import Barcode from 'react-barcode';
 
 import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
-import MapLocationPicker from '../../components/maps/MapLocationPicker.jsx';
+import MapPlacePickerModal from '../../components/maps/MapPlacePickerModal.jsx';
 import {
   GOVAP_MAP_CENTER,
   isWithinGovapServiceArea
@@ -56,12 +56,6 @@ function LiveTrackingMap({ route, driverLocation }) {
   );
 }
 
-function ShopMapPicker({ value, onSelect }) {
-  return (
-    <MapLocationPicker value={value} onSelect={onSelect} onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')} />
-  );
-}
-
 export default function QuanLyDonHang() {
   const [donHang, setDonHang] = useState([]);
   const [form, setForm] = useState({ 
@@ -94,11 +88,8 @@ export default function QuanLyDonHang() {
     is_fragile: false
   });
   const [vehicleSelectionMode, setVehicleSelectionMode] = useState('automatic');
-  const [showShopMap, setShowShopMap] = useState(false);
-  const [showReceiverMap, setShowReceiverMap] = useState(false);
-  const [locationLookup, setLocationLookup] = useState({ shop: '', receiver: '', profile: '' });
-  const locationLookupRequest = useRef({ shop: 0, receiver: 0, profile: 0 });
-  
+  const [locationPickerType, setLocationPickerType] = useState(null);
+
   const [shippingFee, setShippingFee] = useState(0);
   const [chargeableWeight, setChargeableWeight] = useState(0); // Trọng lượng tính cước cuối cùng
   const [tabHienTai, setTabHienTai] = useState('taodon');
@@ -120,7 +111,6 @@ export default function QuanLyDonHang() {
   const [shopProfileSaving, setShopProfileSaving] = useState(false);
   const [shopProfileError, setShopProfileError] = useState('');
   const [shopProfileMessage, setShopProfileMessage] = useState('');
-  const [showProfileMap, setShowProfileMap] = useState(false);
   const [profileMapSearch, setProfileMapSearch] = useState('');
   const [profileSearchMessage, setProfileSearchMessage] = useState('');
   const [shopWebhook, setShopWebhook] = useState({ target_url: '', enabled: false, secret_configured: false });
@@ -763,60 +753,6 @@ export default function QuanLyDonHang() {
     return 15000;
   };
 
-  const confirmManualProfileLocation = () => {
-    const latitude = Number(shopProfile.shop_lat);
-    const longitude = Number(shopProfile.shop_lng);
-    const address = profileMapSearch.trim();
-    if (!address) {
-      setShopProfileError('Nhập địa chỉ Shop trước khi xác nhận tọa độ.');
-      return;
-    }
-    if (!isWithinGovapServiceArea(latitude, longitude)) {
-      setShopProfileError('Tọa độ phải nằm trong 6 phường thuộc Gò Vấp.');
-      return;
-    }
-    setShopProfile((current) => ({
-      ...current,
-      shop_address: address,
-      shop_province: 'TP. Hồ Chí Minh',
-      shop_lat: latitude,
-      shop_lng: longitude
-    }));
-    setProfileSearchMessage('Đã xác nhận địa chỉ và tọa độ. Bấm “Lưu thông tin Shop” để lưu.');
-    setShopProfileError('');
-  };
-
-  const traDiaChiTuToaDo = async (lat, lng) => {
-    const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
-    const response = await fetch(`${API_URL}/api/map/reverse?${params}`);
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.message || 'Không tra được tên đường.');
-    return result.data.address;
-  };
-
-  const updateProfileLocationFromMap = async (lat, lng) => {
-    const requestId = ++locationLookupRequest.current.profile;
-    setLocationLookup((current) => ({ ...current, profile: 'Đang tra tên đường và phường...' }));
-    setShopProfile((current) => ({
-      ...current,
-      shop_province: 'TP. Hồ Chí Minh',
-      shop_lat: lat,
-      shop_lng: lng
-    }));
-    try {
-      const address = await traDiaChiTuToaDo(lat, lng);
-      if (locationLookupRequest.current.profile !== requestId) return;
-      setShopProfile((current) => ({ ...current, shop_address: address }));
-      setProfileMapSearch(address);
-      setProfileSearchMessage('Đã điền đường/hẻm và phường từ bản đồ. Bạn có thể thêm số nhà cụ thể rồi bấm “Lưu thông tin Shop”.');
-      setLocationLookup((current) => ({ ...current, profile: '' }));
-    } catch (error) {
-      if (locationLookupRequest.current.profile !== requestId) return;
-      setLocationLookup((current) => ({ ...current, profile: error.message || 'Không tra được tên đường.' }));
-      setProfileSearchMessage('Không tự nhận diện được tên đường. Hãy nhập địa chỉ cụ thể bằng chữ; tọa độ đã chọn vẫn được giữ.');
-    }
-  };
-
   const luuHoSoShop = async (event) => {
     event.preventDefault();
     setShopProfileError('');
@@ -854,50 +790,36 @@ export default function QuanLyDonHang() {
     }
   };
 
-  const updateShopLocationFromMap = async (lat, lng) => {
-    const requestId = ++locationLookupRequest.current.shop;
-    setLocationLookup((current) => ({ ...current, shop: 'Đang tra tên đường và phường...' }));
-    setForm((prev) => ({
-      ...prev,
-      shop_lat: lat,
-      shop_lng: lng,
-      shop_location_verified: true
-    }));
-    try {
-      const address = await traDiaChiTuToaDo(lat, lng);
-      if (locationLookupRequest.current.shop !== requestId) return;
-      setForm((current) => ({ ...current, shop_address: address }));
-      setLocationLookup((current) => ({ ...current, shop: 'Đã điền đường/hẻm và phường từ bản đồ. Có thể thêm số nhà cụ thể.' }));
-    } catch (error) {
-      if (locationLookupRequest.current.shop !== requestId) return;
-      setLocationLookup((current) => ({
+  const confirmOrderLocation = ({ lat, lng, address }) => {
+    if (locationPickerType === 'profile') {
+      setShopProfile((current) => ({
         ...current,
-        shop: error.message || 'Không tra được tên đường. Hãy nhập địa chỉ bằng chữ.'
+        shop_address: address,
+        shop_province: 'TP. Hồ Chí Minh',
+        shop_lat: lat,
+        shop_lng: lng
+      }));
+      setProfileMapSearch(address);
+      setProfileSearchMessage('Đã chọn vị trí và địa chỉ. Bấm “Lưu thông tin Shop” để lưu.');
+      setShopProfileError('');
+    } else if (locationPickerType === 'shop') {
+      setForm((current) => ({
+        ...current,
+        shop_address: address,
+        shop_lat: lat,
+        shop_lng: lng,
+        shop_location_verified: true
+      }));
+    } else if (locationPickerType === 'receiver') {
+      setForm((current) => ({
+        ...current,
+        receiver_address: address,
+        receiver_lat: lat,
+        receiver_lng: lng,
+        receiver_location_verified: true
       }));
     }
-  };
-
-  const updateReceiverLocationFromMap = async (lat, lng) => {
-    const requestId = ++locationLookupRequest.current.receiver;
-    setLocationLookup((current) => ({ ...current, receiver: 'Đang tra tên đường và phường...' }));
-    setForm((prev) => ({
-      ...prev,
-      receiver_lat: lat,
-      receiver_lng: lng,
-      receiver_location_verified: true
-    }));
-    try {
-      const address = await traDiaChiTuToaDo(lat, lng);
-      if (locationLookupRequest.current.receiver !== requestId) return;
-      setForm((current) => ({ ...current, receiver_address: address }));
-      setLocationLookup((current) => ({ ...current, receiver: 'Đã điền đường/hẻm và phường từ bản đồ. Có thể thêm số nhà cụ thể.' }));
-    } catch (error) {
-      if (locationLookupRequest.current.receiver !== requestId) return;
-      setLocationLookup((current) => ({
-        ...current,
-        receiver: error.message || 'Không tra được tên đường. Hãy nhập địa chỉ bằng chữ.'
-      }));
-    }
+    setLocationPickerType(null);
   };
 
   const taoDonMoi = async (e) => {
@@ -1248,58 +1170,13 @@ export default function QuanLyDonHang() {
                     </label>
                     {profileSearchMessage && <p role="status" className="mt-2 text-xs font-semibold text-blue-800">{profileSearchMessage}</p>}
                     <p className="mt-3 text-sm text-slate-600"><strong>Địa chỉ đã chọn:</strong> {shopProfile.shop_address || 'Chưa chọn địa chỉ.'}</p>
-                    <details className="mt-4 rounded-lg border border-slate-200 bg-white p-3">
-                      <summary className="cursor-pointer text-sm font-bold text-slate-700">Không tải được bản đồ/tìm kiếm? Nhập tọa độ thủ công</summary>
-                      <p className="mt-2 text-xs text-slate-600">
-                        Nhập vĩ độ và kinh độ nếu cần chọn thủ công. Ví dụ gần đường Nguyễn Văn Bảo, Gò Vấp: 10.8231, 106.6881.
-                      </p>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <label className="text-xs font-bold text-slate-600">Vĩ độ (latitude)
-                          <input
-                            type="number"
-                            step="any"
-                            value={shopProfile.shop_lat ?? ''}
-                            onChange={(event) => setShopProfile((current) => ({
-                              ...current,
-                              shop_lat: event.target.value === '' ? null : Number(event.target.value)
-                            }))}
-                            placeholder="10.8231"
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
-                          />
-                        </label>
-                        <label className="text-xs font-bold text-slate-600">Kinh độ (longitude)
-                          <input
-                            type="number"
-                            step="any"
-                            value={shopProfile.shop_lng ?? ''}
-                            onChange={(event) => setShopProfile((current) => ({
-                              ...current,
-                              shop_lng: event.target.value === '' ? null : Number(event.target.value)
-                            }))}
-                            placeholder="106.6881"
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"
-                          />
-                        </label>
-                      </div>
-                      <button type="button" onClick={confirmManualProfileLocation} className="mt-3 rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800">
-                        Xác nhận địa chỉ và tọa độ
-                      </button>
-                    </details>
-                    <button type="button" onClick={() => setShowProfileMap((visible) => !visible)} className="mt-3 text-sm font-bold text-blue-700 hover:underline">
-                      {showProfileMap ? 'Ẩn bản đồ' : 'Chọn vị trí trực tiếp trên bản đồ'}
+                    <button
+                      type="button"
+                      onClick={() => setLocationPickerType('profile')}
+                      className="mt-3 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-blue-700"
+                    >
+                      <MapPinned size={16} /> Chọn vị trí trên bản đồ
                     </button>
-                    {showProfileMap && (
-                      <div className="mt-3 overflow-hidden rounded-xl">
-                        <MapLocationPicker
-                          value={{
-                            lat: profileLocationValid ? Number(shopProfile.shop_lat) : GOVAP_MAP_CENTER[0],
-                            lng: profileLocationValid ? Number(shopProfile.shop_lng) : GOVAP_MAP_CENTER[1]
-                          }}
-                          onSelect={updateProfileLocationFromMap}
-                          onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
-                        />
-                      </div>
-                    )}
                     {profileLocationValid && (
                       <p className="mt-2 text-xs text-emerald-700">Tọa độ đã chọn: {Number(shopProfile.shop_lat).toFixed(5)}, {Number(shopProfile.shop_lng).toFixed(5)}</p>
                     )}
@@ -1786,96 +1663,47 @@ export default function QuanLyDonHang() {
                     </div>
                   </div>
 
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-bold text-slate-600 mb-2">Địa chỉ cửa hàng / điểm lấy hàng</label>
-                      <div className="relative">
-                        <MapPin className="absolute left-4 top-4 text-slate-400" size={18} />
-                        <textarea rows="2" required
-                          className="w-full pl-11 pr-4 py-3.5 bg-slate-50 border-2 border-transparent rounded-xl outline-none focus:bg-white focus:border-blue-400 transition-all font-medium resize-none"
-                          placeholder="Số nhà, tên đường, quận/huyện..."
-                          value={form.shop_address} onChange={e => setForm((current) => ({ ...current, shop_address: e.target.value }))}
-                        ></textarea>
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => setShowShopMap((prev) => !prev)}
-                          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-blue-700"
-                        >
-                          <MapPinned size={16} /> {showShopMap ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}
-                        </button>
-                        <span className="text-xs text-slate-500 font-medium">
-                          {form.shop_location_verified ? 'Đã xác nhận vị trí Shop' : 'Chưa xác nhận vị trí Shop'}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setLocationPickerType('shop')}
+                      className={`rounded-2xl border-2 p-4 text-left transition-colors ${form.shop_location_verified ? 'border-blue-200 bg-blue-50/60' : 'border-slate-200 bg-white hover:border-blue-300'}`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+                          <MapPin size={19} />
                         </span>
-                      </div>
-                      {locationLookup.shop && <p role="status" className="mt-2 text-xs font-semibold text-indigo-700">{locationLookup.shop}</p>}
-                      <p className="mt-1 text-xs text-slate-500">Chọn điểm để tự điền tên đường/hẻm và phường. Có thể thêm số nhà cụ thể để tài xế tìm đúng điểm.</p>
-
-                      {showShopMap && (
-                        <div className="mt-4 rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 p-2">
-                          <ShopMapPicker value={{ lat: form.shop_lat, lng: form.shop_lng }} onSelect={updateShopLocationFromMap} />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
-                      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Khu vực lấy hàng</p>
-                      <p className="mt-1 font-semibold text-slate-700">6 phường thuộc Gò Vấp</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-bold text-slate-600 mb-2">Địa chỉ giao hàng chi tiết</label>
-                    <div className="relative">
-                      <MapPin className="absolute left-4 top-4 text-slate-400" size={18} />
-                      <textarea rows="2" required
-                        className="w-full pl-11 pr-4 py-3.5 bg-slate-50 border-2 border-transparent rounded-xl outline-none focus:bg-white focus:border-blue-400 transition-all font-medium resize-none"
-                        placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
-                        value={form.receiver_address}
-                        onChange={(event) => {
-                        setForm((current) => ({
-                          ...current,
-                          receiver_address: event.target.value
-                        }));
-                        }}
-                      ></textarea>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setShowReceiverMap((prev) => !prev)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
-                      >
-                        <MapPinned size={16} /> {showReceiverMap ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}
-                      </button>
-                      <span role="status" className="text-xs font-medium text-slate-500">
-                        {form.receiver_location_verified
-                          ? 'Đã chọn điểm giao trên bản đồ.'
-                          : 'Bấm lên bản đồ để xác nhận điểm giao.'}
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Điểm lấy hàng</span>
+                          <span className="mt-1 block truncate text-sm font-semibold text-slate-900">
+                            {form.shop_address || 'Chọn vị trí lấy hàng'}
+                          </span>
+                        </span>
+                        {form.shop_location_verified && <CheckCircle size={18} className="shrink-0 text-emerald-600" />}
                       </span>
-                    </div>
-                    {locationLookup.receiver && <p role="status" className="mt-2 text-xs font-semibold text-indigo-700">{locationLookup.receiver}</p>}
-                    <p className="mt-1 text-xs text-slate-500">Chọn điểm để tự điền tên đường/hẻm và phường. Có thể thêm số nhà cụ thể để tài xế tìm đúng điểm.</p>
+                      <span className="mt-3 block text-xs font-medium text-blue-700">Chạm để chọn trên bản đồ</span>
+                    </button>
 
-                    {showReceiverMap && (
-                      <div className="mt-4 rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 p-2">
-                        <p className="px-2 pb-2 text-sm font-semibold text-slate-700">Lấy tọa độ trên Google Maps rồi nhập bên dưới để chọn điểm giao.</p>
-                        <MapLocationPicker
-                          value={{
-                            lat: Number(form.receiver_lat ?? form.shop_lat ?? GOVAP_MAP_CENTER[0]),
-                            lng: Number(form.receiver_lng ?? form.shop_lng ?? GOVAP_MAP_CENTER[1])
-                          }}
-                          onSelect={updateReceiverLocationFromMap}
-                          onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
-                        />
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setLocationPickerType('receiver')}
+                      className={`rounded-2xl border-2 p-4 text-left transition-colors ${form.receiver_location_verified ? 'border-orange-200 bg-orange-50/60' : 'border-slate-200 bg-white hover:border-orange-300'}`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-700">
+                          <MapPin size={19} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Điểm giao hàng</span>
+                          <span className="mt-1 block truncate text-sm font-semibold text-slate-900">
+                            {form.receiver_address || 'Chọn vị trí giao hàng'}
+                          </span>
+                        </span>
+                        {form.receiver_location_verified && <CheckCircle size={18} className="shrink-0 text-emerald-600" />}
+                      </span>
+                      <span className="mt-3 block text-xs font-medium text-orange-700">Chạm để chọn trên bản đồ</span>
+                    </button>
                   </div>
-
-                  <p className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">
-                    Hệ thống chỉ nhận đơn trong 6 phường thuộc Gò Vấp. Nhập địa chỉ bằng chữ, sau đó xác nhận tọa độ lấy/giao trên Google Maps.
-                  </p>
 
                   <hr className="border-slate-100 my-2" />
                   
@@ -2556,6 +2384,32 @@ export default function QuanLyDonHang() {
           </div>
           ))}
         </div>
+      )}
+      {locationPickerType && (
+        <MapPlacePickerModal
+          key={locationPickerType}
+          title={locationPickerType === 'profile'
+            ? 'Vị trí Shop'
+            : locationPickerType === 'shop'
+              ? 'Điểm lấy hàng'
+              : 'Điểm giao hàng'}
+          value={locationPickerType === 'profile'
+            ? {
+              lat: shopProfile.shop_lat,
+              lng: shopProfile.shop_lng,
+              address: shopProfile.shop_address
+            }
+            : locationPickerType === 'shop'
+              ? { lat: form.shop_lat, lng: form.shop_lng, address: form.shop_address }
+              : {
+                lat: form.receiver_lat ?? form.shop_lat,
+                lng: form.receiver_lng ?? form.shop_lng,
+                address: form.receiver_address
+              }}
+          onClose={() => setLocationPickerType(null)}
+          onConfirm={confirmOrderLocation}
+          onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
+        />
       )}
     </>
   );

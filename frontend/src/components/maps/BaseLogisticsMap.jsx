@@ -44,6 +44,38 @@ function MapClickHandler({ onMapClick }) {
   return null;
 }
 
+function MapSizeInvalidator() {
+  const map = useMap();
+
+  useEffect(() => {
+    const invalidateSize = () => map.invalidateSize({ pan: false });
+    const timeoutId = window.setTimeout(invalidateSize, 0);
+    const observer = new ResizeObserver(invalidateSize);
+    observer.observe(map.getContainer());
+    window.addEventListener('resize', invalidateSize);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      observer.disconnect();
+      window.removeEventListener('resize', invalidateSize);
+    };
+  }, [map]);
+
+  return null;
+}
+
+function MapCenterChangeHandler({ onCenterChange }) {
+  const map = useMap();
+
+  useMapEvents({
+    moveend() {
+      onCenterChange?.(map.getCenter());
+    }
+  });
+
+  return null;
+}
+
 export default function BaseLogisticsMap({
   center = GOVAP_MAP_CENTER,
   zoom = 13,
@@ -53,6 +85,7 @@ export default function BaseLogisticsMap({
   fitRoute = true,
   centerOnPosition,
   onMapClick,
+  onCenterChange,
   children,
   title = 'Bản đồ Logistics',
   tileUrl = MAP_TILE_URL,
@@ -93,6 +126,8 @@ export default function BaseLogisticsMap({
         routePositions={routePositions}
         fitRoute={fitRoute}
       />
+      <MapSizeInvalidator />
+      {onCenterChange && <MapCenterChangeHandler onCenterChange={onCenterChange} />}
       <MapCustomMarkers markers={markers} />
       {routePositions.length > 1 && (
         <Polyline
