@@ -15,30 +15,67 @@ import {
   isWithinGovapServiceArea
 } from '../../utils/govapMap.js';
 import { toMapPosition } from './mapUtils.js';
+import {
+  HCM_PLACES,
+  normalizeForSearch,
+  normalizeSearchQuery,
+  searchHcmPlaces
+} from '../../data/hcmPlaces.js';
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
 const PHOTON_URL = 'https://photon.komoot.io/api/';
 const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 const NOMINATIM_MIN_INTERVAL = 1000;
 const SEARCH_CENTER = [10.8231, 106.6297];
-
-const SEARCH_EXPANSIONS = [
-  [/\bIUH\b/giu, 'Đại học Công nghiệp TP. Hồ Chí Minh Nguyễn Văn Bảo Gò Vấp'],
-  [/(^|[\s,])ĐH\s*Công\s*Nghiệp(?=$|[\s,])/giu, '$1Đại học Công nghiệp TP. Hồ Chí Minh'],
-  [/(^|[\s,])Đ\.(?=\s|$)/giu, '$1Đường'],
-  [/\bHX\b/giu, 'hẻm'],
-  [/hẻm\s+xuyệt/giu, 'hẻm']
-];
-
-function normalizeSearchQuery(query) {
-  return SEARCH_EXPANSIONS.reduce(
-    (normalized, [pattern, replacement]) => normalized.replace(pattern, replacement),
-    query.trim().replace(/\s+/g, ' ')
-  ).replace(/\s+/g, ' ').trim();
-}
+const API_TIMEOUT_MS = 1200;
 
 function getInitialCenter(value) {
   return toMapPosition(value) || GOVAP_MAP_CENTER;
+}
+
+function formatDistance(distance) {
+  return distance >= 1000
+    ? `${(distance / 1000).toFixed(1)} km`
+    : `${distance} m`;
+}
+
+function getOfflineNearbyPlaces(center, excludedNames = []) {
+  const excluded = new Set(excludedNames.map((name) => normalizeForSearch(name)));
+  return HCM_PLACES
+    .map((place) => {
+      const position = [place.lat, place.lng];
+      return {
+        id: `offline-${place.id}`,
+        primary: place.name,
+        detail: `${place.address} · ${formatDistance(distanceInMeters(center, position))}`,
+        address: `${place.name}, ${place.address}`,
+        position,
+        distance: distanceInMeters(center, position)
+      };
+    })
+    .filter((place) => !excluded.has(normalizeForSearch(place.primary)))
+    .sort((left, right) => left.distance - right.distance)
+    .slice(0, 3);
+}
+
+function getOfflineAddress(center) {
+  const [nearest] = getOfflineNearbyPlaces(center);
+  return nearest
+    ? {
+      id: 'address',
+      primary: `Gần ${nearest.primary}`,
+      detail: `${nearest.address} · ${formatDistance(nearest.distance)} từ vị trí ghim`,
+      address: `Vị trí gần ${nearest.primary}`,
+      position: center,
+      offlinePlaceName: nearest.primary
+    }
+    : {
+      id: 'address',
+      primary: 'Địa điểm đã chọn trên bản đồ',
+      detail: '',
+      address: 'Địa điểm đã chọn trên bản đồ',
+      position: center
+    };
 }
 
 function normalizeOsmAddress(data) {
@@ -54,6 +91,7 @@ function normalizeOsmAddress(data) {
     address.city || address.town || address.state
   ].filter(Boolean);
   return {
+    id: 'address',
     primary,
     detail: locality.join(', ') || data.display_name?.split(',').slice(1).join(',').trim() || '',
     address: data.display_name || [primary, ...locality].join(', ')
@@ -72,9 +110,25 @@ function getReverseGeocodeUrl(position) {
 }
 
 async function fetchNominatim(url, nextRequestAt, signal) {
-  await waitForNominatimSlot(nextRequestAt, signal);
-  if (signal.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  return fetchJson(url, signal, 5000);
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const abortRequest = () => controller.abort();
+  if (signal.aborted) abortRequest();
+  else signal.addEventListener('abort', abortRequest, { once: true });
+  try {
+    await waitForNominatimSlot(nextRequestAt, controller.signal);
+    if (controller.signal.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    nextRequestAt.current = Date.now() + NOMINATIM_MIN_INTERVAL;
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) throw new Error(`Dịch vụ địa chỉ trả về HTTP ${response.status}.`);
+    return await response.json();
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal.removeEventListener('abort', abortRequest);
+  }
 }
 
 function getOverpassUrl(position) {
@@ -175,22 +229,6 @@ function mergeNearbyPlaces(...placeGroups) {
   }).sort((left, right) => left.distance - right.distance).slice(0, 2);
 }
 
-function toNominatimSearchPlace(result, index) {
-  const position = toMapPosition([result?.lat, result?.lon]);
-  if (!position || !result.display_name) return null;
-  const address = result.address || {};
-  const primary = result.name
-    || [address.house_number, address.road].filter(Boolean).join(' ')
-    || result.display_name.split(',')[0];
-  return {
-    id: `nominatim-${result.place_id || index}`,
-    position,
-    primary,
-    detail: result.display_name,
-    address: result.display_name
-  };
-}
-
 function toPhotonSearchPlace(feature, index) {
   const [lng, lat] = feature?.geometry?.coordinates || [];
   const position = toMapPosition([lat, lng]);
@@ -217,8 +255,8 @@ function toPhotonSearchPlace(feature, index) {
 
 function mergeSearchPlaces(photonFeatures, nominatimResults) {
   const candidates = [
-    ...photonFeatures.map(toPhotonSearchPlace),
-    ...nominatimResults.map(toNominatimSearchPlace)
+    ...nominatimResults,
+    ...photonFeatures.map(toPhotonSearchPlace)
   ].filter(Boolean);
   const seen = new Set();
   return candidates.filter((place) => {
@@ -232,7 +270,6 @@ function mergeSearchPlaces(photonFeatures, nominatimResults) {
 function waitForNominatimSlot(nextRequestAt, signal) {
   const now = Date.now();
   const requestAt = Math.max(now, nextRequestAt.current);
-  nextRequestAt.current = requestAt + NOMINATIM_MIN_INTERVAL;
   const wait = requestAt - now;
   if (!wait) return Promise.resolve();
 
@@ -250,11 +287,12 @@ function waitForNominatimSlot(nextRequestAt, signal) {
   });
 }
 
-async function fetchJson(url, signal, timeoutMs = 5000) {
+async function fetchJson(url, signal, timeoutMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
   const abortRequest = () => controller.abort();
   const timeoutId = window.setTimeout(abortRequest, timeoutMs);
-  signal.addEventListener('abort', abortRequest, { once: true });
+  if (signal.aborted) abortRequest();
+  else signal.addEventListener('abort', abortRequest, { once: true });
   try {
     const response = await fetch(url, {
       signal: controller.signal,
@@ -289,11 +327,17 @@ export default function MapPlacePickerModal({
   onOutside
 }) {
   const [initialCenter] = useState(() => getInitialCenter(value));
+  const [initialOfflineAddress] = useState(() => getOfflineAddress(initialCenter));
   const [center, setCenter] = useState(initialCenter);
   const [flyToPosition, setFlyToPosition] = useState(null);
   const [userPosition, setUserPosition] = useState(null);
-  const [reverseAddress, setReverseAddress] = useState({ primary: '', detail: '', address: '' });
-  const [nearbyPlaces, setNearbyPlaces] = useState([]);
+  const [reverseAddress, setReverseAddress] = useState(initialOfflineAddress);
+  const [nearbyPlaces, setNearbyPlaces] = useState(() => (
+    getOfflineNearbyPlaces(
+      initialCenter,
+      [initialOfflineAddress.offlinePlaceName || initialOfflineAddress.primary]
+    ).slice(0, 2)
+  ));
   const [selectedChoice, setSelectedChoice] = useState('address');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -315,19 +359,11 @@ export default function MapPlacePickerModal({
     && searchQuery.trim().length < 2;
   const choices = useMemo(() => {
     const suggestions = [];
-    if (reverseAddress.primary) {
-      suggestions.push({
-        id: 'address',
-        primary: reverseAddress.primary,
-        detail: reverseAddress.detail,
-        address: reverseAddress.address
-      });
-    }
+    suggestions.push(reverseAddress);
     return [...suggestions, ...nearbyPlaces].slice(0, 3);
   }, [nearbyPlaces, reverseAddress]);
-  const selectedAddress = choices.find((choice) => choice.id === selectedChoice)?.address
-    || reverseAddress.address
-    || '';
+  const selectedPlace = choices.find((choice) => choice.id === selectedChoice) || reverseAddress;
+  const selectedAddress = selectedPlace.address || reverseAddress.address;
 
   const handleCenterChange = useCallback(({ lat, lng }) => {
     const position = toMapPosition([lat, lng]);
@@ -335,8 +371,12 @@ export default function MapPlacePickerModal({
     if (centerRef.current[0] === position[0] && centerRef.current[1] === position[1]) return;
     centerRef.current = position;
     setCenter(position);
-    setReverseAddress({ primary: '', detail: '', address: '' });
-    setNearbyPlaces([]);
+    const offlineAddress = getOfflineAddress(position);
+    setReverseAddress(offlineAddress);
+    setNearbyPlaces(getOfflineNearbyPlaces(
+      position,
+      [offlineAddress.offlinePlaceName || offlineAddress.primary]
+    ).slice(0, 2));
     setIsReverseLoading(true);
     setSelectedChoice('address');
     setSearchResults([]);
@@ -374,45 +414,57 @@ export default function MapPlacePickerModal({
 
   useEffect(() => {
     const controller = new AbortController();
-    const delay = isInitialReverseLookup.current ? 0 : 500;
+    const delay = isInitialReverseLookup.current ? 0 : 150;
     isInitialReverseLookup.current = false;
     const timeoutId = window.setTimeout(() => {
       setLookupError('');
       setIsReverseLoading(true);
-      Promise.allSettled([
-        fetchNominatim(getReverseGeocodeUrl(center), nextNominatimRequestAt, controller.signal)
-          .then(normalizeOsmAddress),
-        fetchJson(getOverpassUrl(center), controller.signal, 9000),
-        fetchJson(`${PHOTON_URL}reverse?${new URLSearchParams({
-          lat: String(center[0]),
-          lon: String(center[1]),
-          limit: '6'
-        })}`, controller.signal, 5000)
-      ]).then(([addressResult, nearbyResult, photonNearbyResult]) => {
-        if (controller.signal.aborted) return;
-        const address = addressResult.status === 'fulfilled'
-          ? addressResult.value
-          : { primary: '', detail: '', address: '' };
-        const overpassPlaces = nearbyResult.status === 'fulfilled'
-          ? normalizeOverpassPlaces(nearbyResult.value, center, address.primary)
-          : [];
-        const photonPlaces = photonNearbyResult.status === 'fulfilled'
-          ? normalizePhotonNearbyPlaces(photonNearbyResult.value, center, address.primary)
-          : [];
-        const nearby = mergeNearbyPlaces(overpassPlaces, photonPlaces);
-        setReverseAddress(address);
-        setNearbyPlaces(nearby);
-        setSelectedChoice(address.primary ? 'address' : nearby[0]?.id || 'address');
-        setIsReverseLoading(false);
-
-        if (!address.primary && !nearby.length) {
-          setLookupError('Không thể tải địa chỉ và địa điểm lân cận. Vui lòng thử lại.');
-        } else if (!address.primary) {
-          setLookupError('Không lấy được số nhà hoặc tên đường tại vị trí ghim.');
-        } else if (nearby.length < 2) {
-          setLookupError('Không tìm thấy đủ địa điểm có tên trong bán kính 80 m.');
+      const loadAddressSuggestions = async () => {
+        try {
+          const [addressResult, nearbyResult, photonNearbyResult] = await Promise.allSettled([
+            fetchNominatim(getReverseGeocodeUrl(center), nextNominatimRequestAt, controller.signal)
+              .then(normalizeOsmAddress),
+            fetchJson(getOverpassUrl(center), controller.signal),
+            fetchJson(`${PHOTON_URL}reverse?${new URLSearchParams({
+              lat: String(center[0]),
+              lon: String(center[1]),
+              limit: '6'
+            })}`, controller.signal)
+          ]);
+          if (controller.signal.aborted) return;
+          const address = addressResult.status === 'fulfilled'
+            ? { ...addressResult.value, position: center }
+            : getOfflineAddress(center);
+          const overpassPlaces = nearbyResult.status === 'fulfilled'
+            ? normalizeOverpassPlaces(nearbyResult.value, center, address.primary)
+            : [];
+          const photonPlaces = photonNearbyResult.status === 'fulfilled'
+            ? normalizePhotonNearbyPlaces(photonNearbyResult.value, center, address.primary)
+            : [];
+          const offlinePlaces = getOfflineNearbyPlaces(
+            center,
+            [address.offlinePlaceName || address.primary]
+          );
+          const nearby = mergeNearbyPlaces(overpassPlaces, photonPlaces, offlinePlaces).slice(0, 2);
+          setReverseAddress(address);
+          setNearbyPlaces(nearby);
+          setSelectedChoice('address');
+          if (addressResult.status === 'rejected'
+            && nearbyResult.status === 'rejected'
+            && photonNearbyResult.status === 'rejected') {
+            setLookupError('Không kết nối được dịch vụ địa chỉ; đang hiển thị địa điểm lưu sẵn.');
+          } else {
+            setLookupError('');
+          }
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            setLookupError(error.message || 'Không thể cập nhật địa chỉ.');
+          }
+        } finally {
+          if (!controller.signal.aborted) setIsReverseLoading(false);
         }
-      });
+      };
+      loadAddressSuggestions();
     }, delay);
     return () => {
       window.clearTimeout(timeoutId);
@@ -421,46 +473,35 @@ export default function MapPlacePickerModal({
   }, [center]);
 
   useEffect(() => {
-    const queryText = normalizeSearchQuery(searchQuery);
     if (!searchOpen || searchQuery.trim().length < 2) {
       return undefined;
     }
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      const photonQuery = new URLSearchParams({
-        q: queryText,
-        lat: String(SEARCH_CENTER[0]),
-        lon: String(SEARCH_CENTER[1]),
-        limit: '6'
-      });
-      const nominatimQuery = new URLSearchParams({
-        q: queryText,
-        format: 'jsonv2',
-        countrycodes: 'vn',
-        addressdetails: '1',
-        limit: '6'
-      });
-      Promise.allSettled([
-        fetchJson(`${PHOTON_URL}?${photonQuery}`, controller.signal),
-        fetchNominatim(`${NOMINATIM_URL}/search?${nominatimQuery}`, nextNominatimRequestAt, controller.signal)
-      ]).then(([photonResult, nominatimResult]) => {
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const queryText = normalizeSearchQuery(searchQuery);
+        const photonQuery = new URLSearchParams({
+          q: queryText,
+          lat: String(SEARCH_CENTER[0]),
+          lon: String(SEARCH_CENTER[1]),
+          limit: '6'
+        });
+        const photonData = await fetchJson(`${PHOTON_URL}?${photonQuery}`, controller.signal);
         if (controller.signal.aborted) return;
-        const photonFeatures = photonResult.status === 'fulfilled'
-          ? photonResult.value.features || []
-          : [];
-        const nominatimResults = nominatimResult.status === 'fulfilled'
-          ? nominatimResult.value
-          : [];
-        const results = mergeSearchPlaces(photonFeatures, nominatimResults);
-        setSearchResults(results);
-        setIsSearchLoading(false);
-        if (photonResult.status === 'rejected' && nominatimResult.status === 'rejected') {
-          setLookupError('Không thể kết nối dịch vụ tìm kiếm địa chỉ.');
-        } else {
-          setLookupError('');
+        setSearchResults(mergeSearchPlaces(
+          photonData.features || [],
+          searchHcmPlaces(searchQuery)
+        ));
+        setLookupError('');
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearchResults(searchHcmPlaces(searchQuery));
+          setLookupError('Đang dùng danh sách địa điểm đã lưu ngoại tuyến.');
         }
-      });
+      } finally {
+        if (!controller.signal.aborted) setIsSearchLoading(false);
+      }
     }, 400);
 
     return () => {
@@ -495,13 +536,14 @@ export default function MapPlacePickerModal({
   };
 
   const confirmLocation = () => {
-    if (!isWithinServiceArea) {
+    const targetPosition = selectedPlace.position || center;
+    if (!isWithinGovapServiceArea(targetPosition[0], targetPosition[1])) {
       onOutside?.();
       return;
     }
     onConfirm({
-      lat: center[0],
-      lng: center[1],
+      lat: targetPosition[0],
+      lng: targetPosition[1],
       address: selectedAddress || `${center[0].toFixed(6)}, ${center[1].toFixed(6)}`
     });
   };
@@ -581,7 +623,7 @@ export default function MapPlacePickerModal({
               onChange={(event) => {
                 const query = event.target.value.trim();
                 setSearchQuery(event.target.value);
-                setSearchResults([]);
+                setSearchResults(query.length >= 2 ? searchHcmPlaces(query) : []);
                 setIsSearchLoading(query.length >= 2);
                 setLookupError('');
               }}
