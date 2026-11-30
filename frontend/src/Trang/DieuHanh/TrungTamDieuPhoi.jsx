@@ -437,7 +437,8 @@ export default function TrungTamDieuPhoi() {
                 lat: Number(position.lat),
                 lng: Number(position.lng),
                 timestamp: position.created_at,
-                timestampMs: Number(position.created_at_ms)
+                timestampMs: Number(position.created_at_ms),
+                routeStatus: position.route_status
               };
             }
           });
@@ -454,7 +455,9 @@ export default function TrungTamDieuPhoi() {
         [data.shipper_id]: {
           lat: data.lat,
           lng: data.lng,
-          timestamp: data.timestamp
+          timestamp: data.timestamp,
+          timestampMs: Date.parse(data.timestamp),
+          routeStatus: data.route_status
         }
       }));
     });

@@ -254,7 +254,12 @@ function LinehaulDriverAppContent() {
     return () => navigator.geolocation.clearWatch(watchId);
   }, [activeTripId, activeTripStatus]);
 
-  const dangXuat = () => {
+  const dangXuat = async () => {
+    try {
+      await fetch('/api/driver/location', { method: 'DELETE' });
+    } catch (error) {
+      console.warn('Không thể cập nhật trạng thái ngoại tuyến khi đăng xuất:', error);
+    }
     localStorage.clear();
     window.location.href = '/dang-nhap';
   };
@@ -483,6 +488,9 @@ function MotorcycleDriverApp() {
     return () => {
       active = false;
       window.clearInterval(presenceTimer);
+      void fetch('/api/driver/location', { method: 'DELETE' }).catch((error) => {
+        console.warn('Không thể cập nhật trạng thái ngoại tuyến khi thoát màn hình:', error);
+      });
     };
   }, [driverId]);
   const moModalGiaoHang = (don) => {
@@ -1417,8 +1425,13 @@ function MotorcycleDriverApp() {
     }
   };
 
-  const dangXuat = () => {
+  const dangXuat = async () => {
     if (window.confirm("Đăng xuất ca làm việc?")) {
+      try {
+        await fetch('/api/driver/location', { method: 'DELETE' });
+      } catch (error) {
+        console.warn('Không thể cập nhật trạng thái ngoại tuyến khi đăng xuất:', error);
+      }
       localStorage.clear();
       window.location.href = '/';
     }
