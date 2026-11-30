@@ -24,7 +24,20 @@ export function normalizeForSearch(value) {
 }
 
 export const HCM_PLACES = [
-  { id: 'iuh', name: 'Đại học Công nghiệp TP.HCM (IUH)', address: '12 Nguyễn Văn Bảo, Phường 4, Gò Vấp', lat: 10.8220244, lng: 106.6875689, aliases: ['đại học công nghiệp', 'dai hoc cong nghiep', 'dai hoc cong nghiep tp ho chi minh nguyen van bao go vap', 'iuh', '12 nguyen van bao'] },
+  {
+    id: 'iuh',
+    name: 'Trường Đại học Công nghiệp TP.HCM (IUH)',
+    address: '12 Nguyễn Văn Bảo, Phường 4, Gò Vấp',
+    lat: 10.8220244,
+    lng: 106.6875689,
+    aliases: ['đại học công nghiệp', 'dai hoc cong nghiep', 'dai hoc cong nghiep tp ho chi minh nguyen van bao go vap', 'iuh', '12 nguyen van bao'],
+    subLocations: [
+      { id: 'iuh-gate-1', name: 'Cổng 1', address: 'Nguyễn Văn Bảo, IUH', lat: 10.82218, lng: 106.68713 },
+      { id: 'iuh-gate-2', name: 'Cổng 2', address: 'Nguyễn Văn Bảo, IUH', lat: 10.82182, lng: 106.68755 },
+      { id: 'iuh-gate-3', name: 'Cổng 3', address: 'Nguyễn Văn Bảo, IUH', lat: 10.82236, lng: 106.68803 }
+    ]
+  },
+  { id: 'iuh-nguyen-van-dung', name: 'Cơ sở Nguyễn Văn Dung', address: '10 Nguyễn Văn Dung, Gò Vấp', lat: 10.83572, lng: 106.6761, aliases: ['10 nguyen van dung', 'nguyen van dung', 'iuh co so nguyen van dung'] },
   { id: 'nga-sau-go-vap', name: 'Ngã Sáu Gò Vấp', address: 'Nguyễn Oanh, Gò Vấp', lat: 10.8274, lng: 106.6797, aliases: ['nga 6 go vap', 'ngã sáu'] },
   { id: 'nguyen-oanh', name: 'Đường Nguyễn Oanh', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8267546, lng: 106.6798216, aliases: ['nguyen oanh'] },
   { id: 'hem-220-nguyen-oanh', name: 'Hẻm 220 Nguyễn Oanh', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.836313, lng: 106.6769639, aliases: ['220 nguyen oanh', 'hẻm 220', 'hem 220'] },
@@ -63,7 +76,28 @@ export const HCM_PLACES = [
   { id: 'foreign-trade-university', name: 'Đại học Ngoại thương Cơ sở II', address: 'Bình Thạnh, TP. Hồ Chí Minh', lat: 10.8035, lng: 106.7146, aliases: ['ftu', 'ngoai thuong'] },
   { id: 'phan-dang-luu', name: 'Đường Phan Đăng Lưu', address: 'Bình Thạnh, TP. Hồ Chí Minh', lat: 10.8022, lng: 106.6893, aliases: ['phan dang luu'] },
   { id: 'no-trang-long', name: 'Đường Nơ Trang Long', address: 'Bình Thạnh, TP. Hồ Chí Minh', lat: 10.8123, lng: 106.696, aliases: ['no trang long'] },
-  { id: 'ung-van-khiem', name: 'Đường Ung Văn Khiêm', address: 'Bình Thạnh, TP. Hồ Chí Minh', lat: 10.8037, lng: 106.7163, aliases: ['ung van khiem'] }
+  { id: 'ung-van-khiem', name: 'Đường Ung Văn Khiêm', address: 'Bình Thạnh, TP. Hồ Chí Minh', lat: 10.8037, lng: 106.7163, aliases: ['ung van khiem'] },
+  { id: 'le-van-tho', name: 'Đường Lê Văn Thọ', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8491, lng: 106.6607, aliases: ['le van tho'] },
+  { id: 'nguyen-van-cong', name: 'Đường Nguyễn Văn Công', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8191, lng: 106.6745, aliases: ['nguyen van cong'] },
+  { id: 'nguyen-van-khoi', name: 'Đường Nguyễn Văn Khối', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8501, lng: 106.6555, aliases: ['nguyen van khoi', 'cay tram'] },
+  { id: 'cay-tram', name: 'Đường Cây Trâm', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8498, lng: 106.6526, aliases: ['cay tram'] },
+  { id: 'luong-minh-nguyet', name: 'Đường Lương Minh Nguyệt', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8402, lng: 106.6585, aliases: ['luong minh nguyet'] },
+  { id: 'pham-ngu-lao', name: 'Đường Phạm Ngũ Lão', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8347, lng: 106.6728, aliases: ['pham ngu lao'] },
+  { id: 'le-hoang-phai', name: 'Đường Lê Hoàng Phái', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8414, lng: 106.6756, aliases: ['le hoang phai'] },
+  { id: 'hoang-minh-giam', name: 'Đường Hoàng Minh Giám', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8137, lng: 106.6657, aliases: ['hoang minh giam'] },
+  { id: 'lang-hoa-park', name: 'Công viên Làng Hoa Gò Vấp', address: 'Lê Văn Thọ, Gò Vấp', lat: 10.8511, lng: 106.6602, aliases: ['cong vien lang hoa', 'lang hoa go vap'] },
+  { id: 'hanh-thong-tay-church', name: 'Nhà thờ Hạnh Thông Tây', address: '7B Quang Trung, Gò Vấp', lat: 10.8408, lng: 106.6576, aliases: ['nha tho hanh thong tay'] },
+  { id: 'xom-thuoc-church', name: 'Nhà thờ Xóm Thuốc', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8457, lng: 106.6667, aliases: ['nha tho xom thuoc'] },
+  { id: 'cityland-park-hills', name: 'Cityland Park Hills', address: '18 Phan Văn Trị, Gò Vấp', lat: 10.8318, lng: 106.6766, aliases: ['cityland park hills', 'cityland go vap'] },
+  { id: 'lotte-mart-go-vap', name: 'Lotte Mart Gò Vấp', address: '242 Nguyễn Văn Lượng, Gò Vấp', lat: 10.8334, lng: 106.6657, aliases: ['lotte mart', 'lotte go vap'] },
+  { id: 'coopmart-quang-trung', name: 'Co.opmart Quang Trung', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8392, lng: 106.6621, aliases: ['coopmart quang trung', 'co opmart go vap'] },
+  { id: 'hong-duc-hospital', name: 'Bệnh viện Đa khoa Hồng Đức', address: 'Gò Vấp, TP. Hồ Chí Minh', lat: 10.8293, lng: 106.6778, aliases: ['benh vien hong duc', 'hong duc hospital'] },
+  { id: 'go-vap-hospital', name: 'Bệnh viện Gò Vấp', address: 'Lê Đức Thọ, Gò Vấp', lat: 10.8493, lng: 106.674, aliases: ['benh vien go vap'] },
+  { id: 'go-vap-high-school', name: 'Trường THPT Gò Vấp', address: 'Nguyễn Thái Sơn, Gò Vấp', lat: 10.8242, lng: 106.677, aliases: ['thpt go vap', 'truong go vap'] },
+  { id: 'nguyen-cong-tru-high-school', name: 'Trường THPT Nguyễn Công Trứ', address: 'Quang Trung, Gò Vấp', lat: 10.837, lng: 106.6621, aliases: ['thpt nguyen cong tru'] },
+  { id: 'go-vap-cultural-center', name: 'Nhà Thiếu nhi Gò Vấp', address: 'Quang Trung, Gò Vấp', lat: 10.833, lng: 106.6629, aliases: ['nha thieu nhi go vap'] },
+  { id: 'cho-xom-moi', name: 'Chợ Xóm Mới', address: 'Lê Đức Thọ, Gò Vấp', lat: 10.8512, lng: 106.6724, aliases: ['cho xom moi'] },
+  { id: 'cho-thach-da', name: 'Chợ Thạch Đà', address: 'Phạm Văn Chiêu, Gò Vấp', lat: 10.8581, lng: 106.6615, aliases: ['cho thach da'] }
 ];
 
 export function searchHcmPlaces(query) {
@@ -76,7 +110,8 @@ export function searchHcmPlaces(query) {
       const searchable = normalizeForSearch([
         place.name,
         place.address,
-        ...(place.aliases || [])
+        ...(place.aliases || []),
+        ...(place.subLocations || []).flatMap((location) => [location.name, location.address])
       ].join(' '));
       const score = terms.reduce((best, term) => {
         if (searchable === term) return Math.max(best, 100);
@@ -97,6 +132,13 @@ export function searchHcmPlaces(query) {
       primary: place.name,
       detail: place.address,
       address: `${place.name}, ${place.address}`,
-      position: [place.lat, place.lng]
+      position: [place.lat, place.lng],
+      subLocations: place.subLocations?.map((location) => ({
+        id: `offline-${location.id}`,
+        primary: location.name,
+        detail: location.address,
+        address: `${location.name}, ${location.address}`,
+        position: [location.lat, location.lng]
+      })) || []
     }));
 }

@@ -790,8 +790,15 @@ export default function QuanLyDonHang() {
     }
   };
 
-  const confirmOrderLocation = ({ lat, lng, address }) => {
-    if (locationPickerType === 'profile') {
+  const confirmOrderLocation = ({ lat, lng, address, target }) => {
+    const selectedLocationType = locationPickerType === 'profile'
+      ? 'profile'
+      : target === 'pickup'
+        ? 'shop'
+        : target === 'destination'
+          ? 'receiver'
+          : locationPickerType;
+    if (selectedLocationType === 'profile') {
       setShopProfile((current) => ({
         ...current,
         shop_address: address,
@@ -802,7 +809,7 @@ export default function QuanLyDonHang() {
       setProfileMapSearch(address);
       setProfileSearchMessage('Đã chọn vị trí và địa chỉ. Bấm “Lưu thông tin Shop” để lưu.');
       setShopProfileError('');
-    } else if (locationPickerType === 'shop') {
+    } else if (selectedLocationType === 'shop') {
       setForm((current) => ({
         ...current,
         shop_address: address,
@@ -810,7 +817,7 @@ export default function QuanLyDonHang() {
         shop_lng: lng,
         shop_location_verified: true
       }));
-    } else if (locationPickerType === 'receiver') {
+    } else if (selectedLocationType === 'receiver') {
       setForm((current) => ({
         ...current,
         receiver_address: address,
@@ -2404,6 +2411,18 @@ export default function QuanLyDonHang() {
                 lng: form.receiver_lng ?? form.shop_lng,
                 address: form.receiver_address
               }}
+          pickupValue={locationPickerType === 'profile'
+            ? {
+              lat: shopProfile.shop_lat,
+              lng: shopProfile.shop_lng,
+              address: shopProfile.shop_address
+            }
+            : { lat: form.shop_lat, lng: form.shop_lng, address: form.shop_address }}
+          destinationValue={{
+            lat: form.receiver_lat,
+            lng: form.receiver_lng,
+            address: form.receiver_address
+          }}
           onClose={() => setLocationPickerType(null)}
           onConfirm={confirmOrderLocation}
           onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}

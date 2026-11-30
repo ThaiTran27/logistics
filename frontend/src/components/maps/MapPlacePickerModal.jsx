@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpDown,
+  Circle,
   EllipsisVertical,
   Heart,
   LocateFixed,
@@ -31,6 +33,243 @@ const API_TIMEOUT_MS = 1200;
 
 function getInitialCenter(value) {
   return toMapPosition(value) || GOVAP_MAP_CENTER;
+}
+
+function LocationSearchView({
+  title,
+  value,
+  pickupValue,
+  destinationValue,
+  onBack,
+  onSetOnMap,
+  onSelectPlace,
+  onOutside
+}) {
+  const isPickupTarget = /lấy|shop/i.test(title);
+  const [activeField, setActiveField] = useState(isPickupTarget ? 'pickup' : 'destination');
+  const [pickupText, setPickupText] = useState(
+    pickupValue?.address || (isPickupTarget ? value?.address : '') || ''
+  );
+  const [destinationText, setDestinationText] = useState(
+    destinationValue?.address || (!isPickupTarget ? value?.address : '') || ''
+  );
+  const [query, setQuery] = useState(
+    isPickupTarget
+      ? pickupValue?.address || value?.address || ''
+      : value?.address || destinationValue?.address || ''
+  );
+  const [remoteResults, setRemoteResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const pickupInputRef = useRef(null);
+  const destinationInputRef = useRef(null);
+  const offlineResults = useMemo(() => searchHcmPlaces(query), [query]);
+  const results = useMemo(
+    () => mergeSearchPlaces(remoteResults, offlineResults),
+    [offlineResults, remoteResults]
+  );
+  const manualPosition = activeField === 'pickup'
+    ? toMapPosition(pickupValue) || (isPickupTarget ? toMapPosition(value) : null)
+    : toMapPosition(destinationValue) || (!isPickupTarget ? toMapPosition(value) : null);
+
+  useEffect(() => {
+    (activeField === 'pickup' ? pickupInputRef : destinationInputRef).current?.focus();
+  }, [activeField]);
+
+  useEffect(() => {
+    if (query.trim().length < 2) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const photonQuery = new URLSearchParams({
+          q: normalizeSearchQuery(query),
+          lat: String(SEARCH_CENTER[0]),
+          lon: String(SEARCH_CENTER[1]),
+          limit: '6'
+        });
+        const data = await fetchJson(`${PHOTON_URL}?${photonQuery}`, controller.signal);
+        if (!controller.signal.aborted) setRemoteResults(data.features || []);
+      } catch {
+        if (!controller.signal.aborted) setRemoteResults([]);
+      } finally {
+        if (!controller.signal.aborted) setIsSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [query]);
+
+  const setFieldQuery = (field, nextValue) => {
+    setActiveField(field);
+    setQuery(nextValue);
+    setRemoteResults([]);
+    setIsSearching(nextValue.trim().length >= 2);
+    if (field === 'pickup') setPickupText(nextValue);
+    else setDestinationText(nextValue);
+  };
+
+  const swapFields = () => {
+    const nextPickupText = destinationText;
+    const nextDestinationText = pickupText;
+    setPickupText(nextPickupText);
+    setDestinationText(nextDestinationText);
+    setQuery(activeField === 'pickup' ? nextPickupText : nextDestinationText);
+  };
+
+  const selectPlace = (place) => {
+    const selection = {
+      lat: place.position?.[0] ?? manualPosition?.[0],
+      lng: place.position?.[1] ?? manualPosition?.[1],
+      address: place.address || `${place.primary}${place.detail ? `, ${place.detail}` : ''}`,
+      target: activeField
+    };
+    if (Number.isFinite(selection.lat) && Number.isFinite(selection.lng)
+      && !isWithinGovapServiceArea(selection.lat, selection.lng)) {
+      onOutside?.();
+      return;
+    }
+    onSelectPlace(selection);
+  };
+
+  const selectManualAddress = () => {
+    const manualAddress = query.trim();
+    if (!manualAddress) return;
+    const selection = {
+      lat: manualPosition?.[0],
+      lng: manualPosition?.[1],
+      address: manualAddress,
+      target: activeField
+    };
+    if (Number.isFinite(selection.lat) && Number.isFinite(selection.lng)
+      && !isWithinGovapServiceArea(selection.lat, selection.lng)) {
+      onOutside?.();
+      return;
+    }
+    onSelectPlace(selection);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col bg-white" role="dialog" aria-modal="true" aria-label="Tìm kiếm địa chỉ">
+      <header className="grid h-14 shrink-0 grid-cols-[44px_1fr_auto] items-center gap-2 border-b border-gray-100 px-3">
+        <button type="button" onClick={onBack} className="flex h-10 w-10 items-center justify-center rounded-full text-gray-800 hover:bg-gray-100" aria-label="Quay lại">
+          <ArrowLeft size={21} />
+        </button>
+        <h2 className="truncate text-center text-base font-bold text-gray-900">Bạn muốn giao đến đâu?</h2>
+        <button type="button" onClick={onSetOnMap} className="whitespace-nowrap px-1 text-sm font-bold text-[#4F46E5]">
+          Chọn trên bản đồ
+        </button>
+      </header>
+
+      <div className="flex gap-2 border-b border-gray-100 px-4 py-4">
+        <div className="relative min-w-0 flex-1">
+          <span className="absolute left-3 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-white">
+            <span className="h-3 w-3 rounded-full border-2 border-white bg-blue-500 shadow ring-1 ring-blue-500" />
+          </span>
+          <input
+            ref={pickupInputRef}
+            type="text"
+            value={pickupText}
+            onFocus={() => setActiveField('pickup')}
+            onChange={(event) => setFieldQuery('pickup', event.target.value)}
+            placeholder="Điểm lấy hàng"
+            aria-label="Điểm lấy hàng"
+            className={`h-12 w-full rounded-xl border bg-gray-50 pl-11 pr-3 text-sm text-gray-900 outline-none placeholder:text-gray-400 ${activeField === 'pickup' ? 'border-[#4F46E5] bg-white ring-2 ring-indigo-100' : 'border-gray-200'}`}
+          />
+        </div>
+        <button type="button" onClick={swapFields} aria-label="Đổi chiều điểm lấy và điểm giao" className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-sm">
+          <ArrowUpDown size={18} />
+        </button>
+      </div>
+      <div className="flex gap-2 border-b border-gray-100 px-4 py-3">
+        <div className="relative min-w-0 flex-1">
+          <MapPin size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4F46E5]" fill="currentColor" />
+          <input
+            ref={destinationInputRef}
+            type="text"
+            value={destinationText}
+            onFocus={() => setActiveField('destination')}
+            onChange={(event) => setFieldQuery('destination', event.target.value)}
+            placeholder="Điểm giao hàng"
+            aria-label="Điểm giao hàng"
+            className={`h-12 w-full rounded-xl border bg-gray-50 pl-11 pr-10 text-sm text-gray-900 outline-none placeholder:text-gray-400 ${activeField === 'destination' ? 'border-[#4F46E5] bg-white ring-2 ring-indigo-100' : 'border-gray-200'}`}
+          />
+          {destinationText && (
+            <button type="button" onClick={() => setFieldQuery('destination', '')} aria-label="Xóa điểm giao hàng" className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-gray-200">
+              <X size={17} />
+            </button>
+          )}
+        </div>
+        <span className="h-10 w-10 shrink-0" aria-hidden="true" />
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {results.map((place) => (
+          <div key={place.id}>
+            <button type="button" onClick={() => selectPlace(place)} className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left hover:bg-indigo-50/50">
+              <MapPin size={20} className="shrink-0 text-[#4F46E5]" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-gray-900">{place.primary}</span>
+                <span className="mt-0.5 block truncate text-xs text-gray-500">{place.detail}</span>
+              </span>
+              <EllipsisVertical size={18} className="shrink-0 text-gray-400" />
+            </button>
+            {place.subLocations?.map((subLocation) => (
+              <button key={subLocation.id} type="button" onClick={() => selectPlace(subLocation)} className="flex w-full items-center gap-3 border-b border-gray-100 bg-white py-2.5 pl-12 pr-4 text-left hover:bg-indigo-50/50">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                  <Circle size={7} fill="currentColor" className="text-gray-500" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-gray-800">{subLocation.primary}</span>
+                  <span className="mt-0.5 block truncate text-xs text-gray-500">
+                    {subLocation.detail} · {formatDistance(distanceInMeters(
+                      toMapPosition(pickupValue) || SEARCH_CENTER,
+                      subLocation.position
+                    ))}
+                  </span>
+                </span>
+                <EllipsisVertical size={18} className="shrink-0 text-gray-400" />
+              </button>
+            ))}
+          </div>
+        ))}
+
+        {query.trim() && (
+          <button type="button" onClick={selectManualAddress} className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left hover:bg-indigo-50/50">
+            <Search size={19} className="shrink-0 text-[#4F46E5]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-gray-900">Dùng địa chỉ vừa nhập:</span>
+              <span className="mt-0.5 block truncate text-xs text-gray-500">“{query.trim()}”</span>
+            </span>
+          </button>
+        )}
+        {isSearching && (
+          <p role="status" className="px-4 py-2 text-center text-xs text-gray-400">
+            Đang tìm thêm địa điểm...
+          </p>
+        )}
+
+        {!query.trim() && (
+          <div className="px-5 py-5">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wide text-gray-400">Địa điểm phổ biến</p>
+            {searchHcmPlaces('Gò Vấp').slice(0, 5).map((place) => (
+              <button key={place.id} type="button" onClick={() => selectPlace(place)} className="flex w-full items-center gap-3 border-b border-gray-100 py-3 text-left">
+                <MapPin size={19} className="shrink-0 text-[#4F46E5]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-gray-900">{place.primary}</span>
+                  <span className="block truncate text-xs text-gray-500">{place.detail}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function formatDistance(distance) {
@@ -322,11 +561,14 @@ const MapCenterPin = memo(function MapCenterPin({ isMoving }) {
 export default function MapPlacePickerModal({
   title,
   value,
+  pickupValue,
+  destinationValue,
   onClose,
   onConfirm,
   onOutside
 }) {
   const [initialCenter] = useState(() => getInitialCenter(value));
+  const [viewMode, setViewMode] = useState('search');
   const [initialOfflineAddress] = useState(() => getOfflineAddress(initialCenter));
   const [center, setCenter] = useState(initialCenter);
   const [flyToPosition, setFlyToPosition] = useState(null);
@@ -413,6 +655,7 @@ export default function MapPlacePickerModal({
   }, [searchOpen]);
 
   useEffect(() => {
+    if (viewMode !== 'map') return undefined;
     const controller = new AbortController();
     const delay = isInitialReverseLookup.current ? 0 : 150;
     isInitialReverseLookup.current = false;
@@ -470,7 +713,7 @@ export default function MapPlacePickerModal({
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [center]);
+  }, [center, viewMode]);
 
   useEffect(() => {
     if (!searchOpen || searchQuery.trim().length < 2) {
@@ -548,6 +791,21 @@ export default function MapPlacePickerModal({
     });
   };
 
+  if (viewMode === 'search') {
+    return (
+      <LocationSearchView
+        title={title}
+        value={value}
+        pickupValue={pickupValue}
+        destinationValue={destinationValue}
+        onBack={onClose}
+        onSetOnMap={() => setViewMode('map')}
+        onSelectPlace={onConfirm}
+        onOutside={onOutside}
+      />
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col bg-white"
@@ -571,9 +829,9 @@ export default function MapPlacePickerModal({
         />
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => setViewMode('search')}
           className="absolute left-4 top-4 z-[1000] flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-800 shadow-md hover:bg-indigo-50"
-          aria-label="Quay lại"
+          aria-label="Quay lại tìm kiếm"
         >
           <ArrowLeft size={20} />
         </button>
