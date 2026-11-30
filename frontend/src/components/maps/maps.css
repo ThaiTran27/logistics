@@ -4,6 +4,14 @@
   font: inherit;
 }
 
+.logistics-map .leaflet-tile-pane {
+  filter: grayscale(0.35) brightness(1.06) contrast(0.92) saturate(0.85);
+}
+
+.logistics-map--satellite .leaflet-tile-pane {
+  filter: none;
+}
+
 .logistics-map .leaflet-control-attribution {
   border-radius: 5px 0 0 0;
   background: rgb(255 255 255 / 84%);

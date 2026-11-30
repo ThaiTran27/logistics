@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -18,12 +18,58 @@ import {
 } from '../../utils/govapMap.js';
 import { toMapPosition } from './mapUtils.js';
 
-const PHOTON_API_URL = 'https://photon.komoot.io/api/';
-const PHOTON_REVERSE_URL = 'https://photon.komoot.io/reverse';
-const PHOTON_REQUEST_INTERVAL = 1100;
+const BIG_DATA_CLOUD_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
+const NOMINATIM_MIN_INTERVAL = 1000;
 
-function waitForNextPhotonRequest(lastRequestStarted, signal) {
-  const wait = Math.max(0, PHOTON_REQUEST_INTERVAL - (Date.now() - lastRequestStarted.current));
+function getInitialCenter(value) {
+  return toMapPosition(value) || GOVAP_MAP_CENTER;
+}
+
+function getCoordinateText(position) {
+  return `${position[0].toFixed(6)}, ${position[1].toFixed(6)}`;
+}
+
+function getLocality(addressDetails, bigDataDetails) {
+  const address = addressDetails?.address || {};
+  return address.neighbourhood
+    || address.suburb
+    || address.city_district
+    || address.city
+    || bigDataDetails?.locality
+    || bigDataDetails?.city
+    || bigDataDetails?.principalSubdivision
+    || 'Khu vực Gò Vấp';
+}
+
+function getStreet(addressDetails, bigDataDetails) {
+  const address = addressDetails?.address || {};
+  const road = address.road || address.pedestrian || address.residential || address.footway;
+  return [address.house_number, road].filter(Boolean).join(' ')
+    || road
+    || bigDataDetails?.locality
+    || 'Địa chỉ tại tâm ghim';
+}
+
+function getDetailedAddress(addressDetails, bigDataDetails, fallbackAddress, position) {
+  const fallbackParts = addressDetails
+    ? [getStreet(addressDetails, bigDataDetails), getLocality(addressDetails, bigDataDetails)]
+    : [
+      bigDataDetails?.locality,
+      bigDataDetails?.principalSubdivision,
+      bigDataDetails?.city
+    ];
+  return addressDetails?.display_name
+    || fallbackAddress
+    || fallbackParts.filter(Boolean).join(', ')
+    || `Vị trí ghim (${getCoordinateText(position)})`;
+}
+
+function waitForNominatimSlot(nextRequestAt, signal) {
+  const now = Date.now();
+  const requestAt = Math.max(now, nextRequestAt.current);
+  nextRequestAt.current = requestAt + NOMINATIM_MIN_INTERVAL;
+  const wait = requestAt - now;
   if (!wait) return Promise.resolve();
 
   return new Promise((resolve, reject) => {
@@ -40,67 +86,52 @@ function waitForNextPhotonRequest(lastRequestStarted, signal) {
   });
 }
 
-async function fetchPhotonFeatures(url, lastRequestStarted, signal) {
-  await waitForNextPhotonRequest(lastRequestStarted, signal);
+async function fetchJson(url, signal, timeoutMs = 1400) {
+  const controller = new AbortController();
+  const abortRequest = () => controller.abort();
+  const timeoutId = window.setTimeout(abortRequest, timeoutMs);
+  signal.addEventListener('abort', abortRequest, { once: true });
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) throw new Error(`Dịch vụ địa chỉ trả về HTTP ${response.status}.`);
+    return await response.json();
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal.removeEventListener('abort', abortRequest);
+  }
+}
+
+async function fetchNominatim(url, nextRequestAt, signal) {
+  await waitForNominatimSlot(nextRequestAt, signal);
   if (signal.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  lastRequestStarted.current = Date.now();
-  const response = await fetch(url, {
-    signal,
-    headers: { Accept: 'application/json' }
+  return fetchJson(url, signal);
+}
+
+function getNominatimAddressUrl(position) {
+  const query = new URLSearchParams({
+    format: 'jsonv2',
+    lat: String(position[0]),
+    lon: String(position[1]),
+    zoom: '18',
+    addressdetails: '1'
   });
-  if (!response.ok) throw new Error(`Photon trả về HTTP ${response.status}.`);
-  const result = await response.json();
-  return result.features || [];
+  return `${NOMINATIM_URL}/reverse?${query}`;
 }
 
-function getInitialCenter(value) {
-  return toMapPosition(value) || GOVAP_MAP_CENTER;
-}
-
-function describePlace(properties = {}) {
-  const primary = properties.name
-    || [properties.housenumber, properties.street].filter(Boolean).join(' ')
-    || properties.street
-    || properties.locality
-    || properties.district
-    || properties.city
-    || 'Vị trí đã chọn';
-  const detail = [
-    properties.name && [properties.housenumber, properties.street].filter(Boolean).join(' '),
-    properties.suburb || properties.district,
-    properties.city,
-    properties.state
-  ].filter(Boolean).filter((value, index, list) => list.indexOf(value) === index).join(', ');
-
-  return { primary, detail: detail || properties.country || 'Địa chỉ gần vị trí ghim' };
-}
-
-function distanceInMeters(first, second) {
-  const radians = (degrees) => degrees * Math.PI / 180;
-  const latitudeDelta = radians(second[0] - first[0]);
-  const longitudeDelta = radians(second[1] - first[1]);
-  const arc = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(radians(first[0])) * Math.cos(radians(second[0]))
-    * Math.sin(longitudeDelta / 2) ** 2;
-  return 6371000 * 2 * Math.atan2(Math.sqrt(arc), Math.sqrt(1 - arc));
-}
-
-function toPhotonPlace(feature, index) {
-  const position = toMapPosition([
-    feature?.geometry?.coordinates?.[1],
-    feature?.geometry?.coordinates?.[0]
-  ]);
+function toSearchPlace(result, index) {
+  const position = toMapPosition([result?.lat, result?.lon]);
   if (!position) return null;
-
-  const { primary, detail } = describePlace(feature.properties);
+  const address = result.display_name
+    || `Vị trí ghim (${getCoordinateText(position)})`;
   return {
-    id: feature.properties?.osm_id
-      ? `${feature.properties.osm_type || 'osm'}-${feature.properties.osm_id}`
-      : `${position[0]}-${position[1]}-${index}`,
+    id: `${result.place_id || 'nominatim'}-${index}`,
     position,
-    primary,
-    detail,
-    address: [primary, detail].filter(Boolean).join(', ')
+    primary: address.split(',')[0],
+    detail: address,
+    address
   };
 }
 
@@ -114,30 +145,69 @@ export default function MapPlacePickerModal({
   const [initialCenter] = useState(() => getInitialCenter(value));
   const [center, setCenter] = useState(initialCenter);
   const [fallbackAddress, setFallbackAddress] = useState(value?.address || '');
-  const [places, setPlaces] = useState([]);
-  const [selectedPlace, setSelectedPlace] = useState(null);
+  const [addressDetails, setAddressDetails] = useState(null);
+  const [bigDataDetails, setBigDataDetails] = useState(null);
+  const [selectedChoice, setSelectedChoice] = useState('address');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearchLoading, setIsSearchLoading] = useState(false);
   const [isMapMoving, setIsMapMoving] = useState(false);
-  const [isLoadingPlaces, setIsLoadingPlaces] = useState(true);
+  const [isLookupLoading, setIsLookupLoading] = useState(true);
   const [lookupError, setLookupError] = useState('');
-  const lastRequestStarted = useRef(0);
+  const nextNominatimRequestAt = useRef(0);
+  const isInitialLookup = useRef(true);
   const centerRef = useRef(initialCenter);
   const searchInputRef = useRef(null);
   const isWithinServiceArea = isWithinGovapServiceArea(center[0], center[1]);
-  const selectedAddress = selectedPlace?.address || fallbackAddress;
   const modalTitle = `Chọn ${title.toLocaleLowerCase('vi')}`;
-  const isShortSearch = searchOpen && searchQuery.trim().length > 0 && searchQuery.trim().length < 3;
+  const isShortSearch = searchOpen && searchQuery.trim().length > 0
+    && searchQuery.trim().length < 3;
+  const coordinateText = getCoordinateText(center);
+  const detailedAddress = getDetailedAddress(
+    addressDetails,
+    bigDataDetails,
+    fallbackAddress,
+    center
+  );
+  const locality = getLocality(addressDetails, bigDataDetails);
+  const street = getStreet(addressDetails, bigDataDetails);
+  const choices = useMemo(() => ([
+    {
+      id: 'address',
+      primary: detailedAddress,
+      detail: [street, locality].filter(Boolean).join(', '),
+      address: detailedAddress
+    },
+    {
+      id: 'area',
+      primary: street,
+      detail: `Tên đường / Phường · ${locality}`,
+      address: [street, locality].filter(Boolean).join(', ')
+    },
+    {
+      id: 'coordinates',
+      primary: 'Tọa độ GPS chính xác',
+      detail: coordinateText,
+      address: `Tọa độ GPS: ${coordinateText}`
+    }
+  ]), [coordinateText, detailedAddress, locality, street]);
+  const selectedAddress = choices.find((choice) => choice.id === selectedChoice)?.address
+    || choices[0].address;
+
   const handleCenterChange = useCallback(({ lat, lng }) => {
     const position = toMapPosition([lat, lng]);
     if (!position) return;
-    if (centerRef.current[0] === position[0] && centerRef.current[1] === position[1]) return;
+    if (Math.abs(centerRef.current[0] - position[0]) < 1e-6
+      && Math.abs(centerRef.current[1] - position[1]) < 1e-6) return;
     centerRef.current = position;
     setCenter(position);
-    setSelectedPlace(null);
+    setAddressDetails(null);
+    setBigDataDetails(null);
     setFallbackAddress('');
-    setPlaces([]);
-    setIsLoadingPlaces(true);
+    setSelectedChoice('address');
+    setSearchResults([]);
+    setIsLookupLoading(true);
     setLookupError('');
   }, []);
 
@@ -156,103 +226,82 @@ export default function MapPlacePickerModal({
 
   useEffect(() => {
     const controller = new AbortController();
-    const normalizedQuery = searchQuery.trim();
-    if (isShortSearch) return () => controller.abort();
-    const timeoutId = window.setTimeout(async () => {
-      setIsLoadingPlaces(true);
+    const delay = isInitialLookup.current ? 0 : 400;
+    isInitialLookup.current = false;
+    const timeoutId = window.setTimeout(() => {
+      setIsLookupLoading(true);
       setLookupError('');
-      try {
-        const query = new URLSearchParams({ limit: '4' });
-        let nearbyPlaces;
-        if (searchOpen && normalizedQuery) {
-          query.set('q', normalizedQuery);
-          query.set('lat', String(center[0]));
-          query.set('lon', String(center[1]));
-          query.set('bbox', GOVAP_MAP_BOUNDS.toBBoxString());
-          nearbyPlaces = (await fetchPhotonFeatures(
-            `${PHOTON_API_URL}?${query}`,
-            lastRequestStarted,
-            controller.signal
-          ))
-            .map(toPhotonPlace)
-            .filter(Boolean);
-        } else {
-          query.set('lat', String(center[0]));
-          query.set('lon', String(center[1]));
-          const reverseFeatures = await fetchPhotonFeatures(
-            `${PHOTON_REVERSE_URL}?${query}`,
-            lastRequestStarted,
-            controller.signal
-          );
-          const reversePlace = toPhotonPlace(reverseFeatures[0], 0);
-          nearbyPlaces = reversePlace
-            ? [{
-              ...reversePlace,
-              id: `center-${center[0]}-${center[1]}`,
-              position: center
-            }]
-            : [];
-          const properties = reverseFeatures[0]?.properties || {};
-          const nearbyQuery = [
-            properties.street || properties.name,
-            properties.suburb || properties.district,
-            properties.city
-          ].filter(Boolean).join(', ');
-          if (nearbyQuery) {
-            const nearbyParams = new URLSearchParams({
-              q: nearbyQuery,
-              lat: String(center[0]),
-              lon: String(center[1]),
-              bbox: GOVAP_MAP_BOUNDS.toBBoxString(),
-              limit: '4'
-            });
-            const nearbyFeatures = await fetchPhotonFeatures(
-              `${PHOTON_API_URL}?${nearbyParams}`,
-              lastRequestStarted,
-              controller.signal
-            );
-            const additionalPlaces = nearbyFeatures
-              .map(toPhotonPlace)
-              .filter(Boolean);
-            nearbyPlaces = [
-              ...nearbyPlaces,
-              ...additionalPlaces.filter((place) => (
-                distanceInMeters(center, place.position) <= 2500
-                && distanceInMeters(center, place.position) > 35
-                && isWithinGovapServiceArea(...place.position)
-                && !nearbyPlaces.some((nearbyPlace) => nearbyPlace.id === place.id)
-              )).sort((first, second) => (
-                distanceInMeters(center, first.position) - distanceInMeters(center, second.position)
-              ))
-            ].slice(0, 4);
-          }
+      const coordinateQuery = new URLSearchParams({
+        latitude: String(center[0]),
+        longitude: String(center[1]),
+        localityLanguage: 'vi'
+      });
+      const lookups = [
+        fetchJson(`${BIG_DATA_CLOUD_URL}?${coordinateQuery}`, controller.signal)
+          .then((result) => {
+            if (!controller.signal.aborted) setBigDataDetails(result);
+          }),
+        fetchNominatim(
+          getNominatimAddressUrl(center),
+          nextNominatimRequestAt,
+          controller.signal
+        ).then((result) => {
+          if (!controller.signal.aborted) setAddressDetails(result);
+        })
+      ];
+      Promise.allSettled(lookups).then((results) => {
+        if (controller.signal.aborted) return;
+        setIsLookupLoading(false);
+        if (results.every((result) => result.status === 'rejected')) {
+          setLookupError('Không lấy được địa chỉ; bạn vẫn có thể xác nhận bằng tọa độ GPS.');
         }
-        nearbyPlaces = nearbyPlaces.filter((place) => (
-          isWithinGovapServiceArea(...place.position)
-        ));
-        if (!controller.signal.aborted) {
-          setPlaces(nearbyPlaces);
-          setSelectedPlace((current) => {
-            if (current) return current;
-            return searchOpen && normalizedQuery ? null : nearbyPlaces[0] || null;
-          });
-          setIsLoadingPlaces(false);
-        }
-      } catch (error) {
-        if (error.name === 'AbortError') return;
-        if (!controller.signal.aborted) {
-          setPlaces([]);
-          setIsLoadingPlaces(false);
-          setLookupError(error.message || 'Không thể tìm địa điểm gần đây.');
-        }
-      }
-    }, 450);
+      });
+    }, delay);
 
     return () => {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [center, isShortSearch, searchOpen, searchQuery]);
+  }, [center]);
+
+  useEffect(() => {
+    const queryText = searchQuery.trim();
+    if (!searchOpen || queryText.length < 3) return undefined;
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const query = new URLSearchParams({
+          q: queryText,
+          format: 'jsonv2',
+          addressdetails: '1',
+          limit: '5',
+          viewbox: GOVAP_MAP_BOUNDS.toBBoxString(),
+          bounded: '1'
+        });
+        const results = await fetchNominatim(
+          `${NOMINATIM_URL}/search?${query}`,
+          nextNominatimRequestAt,
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setSearchResults(results.map(toSearchPlace).filter(Boolean));
+          setIsSearchLoading(false);
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError' && !controller.signal.aborted) {
+          setSearchResults([]);
+          setIsSearchLoading(false);
+          setLookupError(error.message || 'Không thể tìm địa chỉ.');
+        }
+      }
+    }, 400);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [searchOpen, searchQuery]);
 
   const centerOnGps = () => {
     if (!navigator.geolocation) {
@@ -261,27 +310,33 @@ export default function MapPlacePickerModal({
     }
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        const position = [coords.latitude, coords.longitude];
+        const position = toMapPosition([coords.latitude, coords.longitude]);
+        if (!position) return;
         centerRef.current = position;
         setCenter(position);
-        setSelectedPlace(null);
+        setAddressDetails(null);
+        setBigDataDetails(null);
         setFallbackAddress('');
-        setPlaces([]);
-        setIsLoadingPlaces(true);
+        setSelectedChoice('address');
+        setSearchResults([]);
+        setIsLookupLoading(true);
       },
       (error) => setLookupError(error.message || 'Không thể lấy vị trí GPS.'),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
     );
   };
 
-  const selectPlace = (place) => {
+  const selectSearchResult = (place) => {
     centerRef.current = place.position;
     setCenter(place.position);
-    setSelectedPlace(place);
-    setFallbackAddress('');
+    setFallbackAddress(place.address);
+    setSelectedChoice('address');
+    setAddressDetails(null);
+    setBigDataDetails(null);
+    setIsLookupLoading(true);
     setSearchOpen(false);
     setSearchQuery('');
-    setLookupError('');
+    setSearchResults([]);
   };
 
   const confirmLocation = () => {
@@ -289,14 +344,8 @@ export default function MapPlacePickerModal({
       onOutside?.();
       return;
     }
-    if (!selectedAddress.trim()) {
-      setLookupError('Chọn một địa điểm gợi ý hoặc kéo bản đồ để tìm địa chỉ.');
-      return;
-    }
     onConfirm({ lat: center[0], lng: center[1], address: selectedAddress });
   };
-
-  const isPlaceSelected = (place) => selectedPlace?.id === place.id;
 
   return (
     <div
@@ -348,7 +397,7 @@ export default function MapPlacePickerModal({
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg font-black text-slate-900">{modalTitle}</h2>
             <p className="mt-0.5 truncate text-xs text-slate-500">
-              {selectedAddress || 'Chọn một địa chỉ gợi ý gần ghim'}
+              {selectedAddress}
             </p>
           </div>
           <button
@@ -356,13 +405,9 @@ export default function MapPlacePickerModal({
             onClick={() => {
               const nextOpen = !searchOpen;
               setSearchOpen(nextOpen);
-              setPlaces([]);
-              setIsLoadingPlaces(true);
-              if (nextOpen) {
-                setSelectedPlace(null);
-                setFallbackAddress('');
-              }
               setSearchQuery('');
+              setSearchResults([]);
+              setIsSearchLoading(false);
               setLookupError('');
             }}
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${searchOpen ? 'bg-indigo-100 text-indigo-700' : 'bg-white text-slate-600'} hover:bg-indigo-50`}
@@ -383,10 +428,8 @@ export default function MapPlacePickerModal({
               onChange={(event) => {
                 const query = event.target.value.trim();
                 setSearchQuery(event.target.value);
-                setSelectedPlace(null);
-                setFallbackAddress('');
-                setPlaces([]);
-                setIsLoadingPlaces(!query || query.length >= 3);
+                setSearchResults([]);
+                setIsSearchLoading(query.length >= 3);
               }}
               placeholder="Tìm đường, địa điểm..."
               className="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
@@ -395,41 +438,66 @@ export default function MapPlacePickerModal({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {isShortSearch ? (
-            <p role="status" className="py-5 text-center text-sm font-medium text-slate-500">
+          {isShortSearch && (
+            <p role="status" className="pb-2 text-center text-sm font-medium text-slate-500">
               Nhập ít nhất 3 ký tự để tìm địa chỉ.
             </p>
-          ) : isLoadingPlaces ? (
-            <p role="status" className="py-5 text-center text-sm font-medium text-slate-500">
-              Đang tìm địa điểm gần đây...
+          )}
+          {searchOpen && searchQuery.trim().length >= 3 && (
+            <p role={lookupError ? 'alert' : 'status'} className="py-2 text-center text-sm font-medium text-slate-500">
+              {lookupError || (isSearchLoading
+                ? 'Đang tìm địa chỉ...'
+                : searchResults.length
+                  ? 'Chọn kết quả tìm kiếm hoặc một gợi ý bên dưới.'
+                  : 'Không tìm thấy địa chỉ phù hợp.')}
             </p>
-          ) : places.length ? (
-            <div className="space-y-2">
-              {places.slice(0, 4).map((place) => (
+          )}
+          <div className="space-y-2">
+            {searchResults.map((place) => (
+              <button
+                type="button"
+                key={place.id}
+                onClick={() => selectSearchResult(place)}
+                className="flex w-full items-start gap-3 rounded-2xl bg-white p-3 text-left transition-colors hover:bg-slate-50"
+              >
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700">
+                  <Circle size={11} fill="currentColor" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-slate-900">{place.primary}</span>
+                  <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-slate-500">{place.detail}</span>
+                </span>
+              </button>
+            ))}
+            {choices.map((choice) => {
+              const isSelected = selectedChoice === choice.id;
+              return (
                 <button
                   type="button"
-                  key={place.id}
-                  onClick={() => selectPlace(place)}
-                  className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors ${isPlaceSelected(place) ? 'bg-indigo-50' : 'bg-white hover:bg-slate-50'}`}
-                  aria-pressed={isPlaceSelected(place)}
+                  key={choice.id}
+                  onClick={() => setSelectedChoice(choice.id)}
+                  className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors ${isSelected ? 'bg-indigo-50' : 'bg-white hover:bg-slate-50'}`}
+                  aria-pressed={isSelected}
                 >
-                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${isPlaceSelected(place) ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-700'}`}>
-                    {isPlaceSelected(place) ? <MapPin size={18} fill="currentColor" /> : <Circle size={11} fill="currentColor" />}
+                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${isSelected ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-700'}`}>
+                    {isSelected ? <MapPin size={18} fill="currentColor" /> : <Circle size={11} fill="currentColor" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-slate-900">{place.primary}</span>
-                    <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-slate-500">{place.detail}</span>
+                    <span className="block truncate text-sm font-bold text-slate-900">{choice.primary}</span>
+                    <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-slate-500">{choice.detail}</span>
                   </span>
-                  {isPlaceSelected(place) && <Check size={17} className="mt-1 shrink-0 text-indigo-600" />}
+                  {isSelected && <Check size={17} className="mt-1 shrink-0 text-indigo-600" />}
                 </button>
-              ))}
-            </div>
-          ) : (
-            <div className="py-4 text-center">
-              <p role={lookupError ? 'alert' : 'status'} className="text-sm font-medium text-slate-500">
-                {lookupError || 'Không tìm thấy địa điểm gần vị trí này.'}
-              </p>
-            </div>
+              );
+            })}
+          </div>
+          {isLookupLoading && !searchOpen && (
+            <p role="status" className="py-1 text-center text-xs text-slate-400">
+              Đang cập nhật địa chỉ...
+            </p>
+          )}
+          {lookupError && (
+            <p role="status" className="mt-1 text-center text-xs text-amber-700">{lookupError}</p>
           )}
           {!isWithinServiceArea && (
             <p role="status" className="mt-2 text-center text-xs font-semibold text-rose-700">
@@ -441,8 +509,7 @@ export default function MapPlacePickerModal({
         <button
           type="button"
           onClick={confirmLocation}
-          disabled={!isWithinServiceArea || !selectedAddress.trim()}
-          className="mt-3 w-full rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-black text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+          className="mt-3 w-full rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-black text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700"
         >
           Xác nhận điểm đến
         </button>
