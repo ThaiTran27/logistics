@@ -10,7 +10,7 @@ import {
   TrendingUp, Users, Award, Zap, ChevronRight, Star, Shield, RefreshCw
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
+import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
 
 const trackingSocket = io(API_URL);
 
@@ -506,12 +506,13 @@ export default function TraCuuHanhTrinh() {
               </div>
 
               <div className="h-80 rounded-2xl overflow-hidden border border-slate-200 shadow-inner relative">
-                <GoogleMapsEmbed
+                <LogisticsRouteMap
                   point={thongTinDon?.driver_location
                     ? `${thongTinDon.driver_location.lat},${thongTinDon.driver_location.lng}`
-                    : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`}
+                    : undefined}
+                  center={GOVAP_MAP_CENTER}
                   zoom={thongTinDon?.driver_location ? 14 : 12}
-                  title="Định vị bưu tá trên Google Maps"
+                  title="Định vị bưu tá"
                 />
               </div>
             </div>

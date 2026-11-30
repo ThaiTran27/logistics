@@ -8,7 +8,7 @@ import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
 
 import DriverOrderChat from '../../Layouts/DriverOrderChat.jsx';
-import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
+import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
 
 const tinhTongTienCanThu = (order) => Number(order?.cod_amount || 0)
   + (order?.fee_payer === 'receiver' ? Number(order?.shipping_fee || 0) : 0);
@@ -298,12 +298,13 @@ function LinehaulDriverAppContent() {
                 <div className="rounded-xl bg-indigo-50 p-4"><p className="text-xs font-black uppercase text-indigo-600">Kho nhận hàng</p><p className="mt-1 font-bold text-indigo-950">{activeTrip.destination_warehouse_name}</p><p className="mt-1 text-sm text-indigo-800">{activeTrip.destination_warehouse_address || 'Chưa có địa chỉ kho'}</p>{destinationCoordinates && <p className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-indigo-700"><MapPin size={14} /> {destinationCoordinates[0].toFixed(5)}, {destinationCoordinates[1].toFixed(5)}</p>}</div>
               </div>
               {destinationCoordinates && <div className="relative z-0 isolate overflow-hidden rounded-xl border border-slate-200">
-                <GoogleMapsEmbed
-                  origin={currentCoordinates ? `${currentCoordinates[0]},${currentCoordinates[1]}` : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`}
+                <LogisticsRouteMap
+                  origin={currentCoordinates ? `${currentCoordinates[0]},${currentCoordinates[1]}` : undefined}
                   destination={`${destinationCoordinates[0]},${destinationCoordinates[1]}`}
+                  originType="driver"
                   zoom={12}
                   className="h-56 w-full rounded-xl sm:h-64"
-                  title="Google Maps chuyến liên kho"
+                  title="Bản đồ chuyến liên kho"
                 />
                 <p className="bg-white px-3 py-2 text-xs text-slate-500">{currentCoordinates ? 'Đường thẳng tham khảo giữa vị trí xe và kho đích; mở bản đồ để xem tuyến đường.' : 'Vị trí kho đích; cần bật GPS để xem vị trí xe trên bản đồ.'}</p>
               </div>}
@@ -1525,22 +1526,22 @@ function MotorcycleDriverApp() {
               {(() => {
                 const origin = Number.isFinite(originLat) && Number.isFinite(originLng)
                   ? `${originLat},${originLng}`
-                  : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+                  : undefined;
                 const destination = Number.isFinite(destinationLat) && Number.isFinite(destinationLng)
                   ? `${destinationLat},${destinationLng}`
-                  : origin;
+                  : undefined;
                 const waypoints = routeStops
                   .filter((stop) => stop.lat && stop.lng)
                   .filter((stop) => `${stop.lat},${stop.lng}` !== destination)
                   .slice(0, 8)
                   .map((stop) => `${stop.lat},${stop.lng}`);
                 return (
-                  <GoogleMapsEmbed
+                  <LogisticsRouteMap
                     origin={origin}
                     destination={destination}
                     waypoints={waypoints}
                     zoom={14}
-                    title="Google Maps lộ trình tài xế"
+                    title="Lộ trình tài xế"
                   />
                 );
               })()}
@@ -1797,15 +1798,16 @@ function MotorcycleDriverApp() {
                     .map((stop) => `${stop.lat},${stop.lng}`);
 
                   return (
-                    <GoogleMapsEmbed
+                    <LogisticsRouteMap
                       key={`${nationwideMap}-${origin}-${destination}-${waypoints.join('|')}`}
                       origin={origin}
                       destination={destination}
                       waypoints={waypoints}
+                      originType="driver"
                       nationwide={nationwideMap}
                       zoom={14}
-                      className="absolute inset-0 h-full w-full border-0"
-                      title="Google Maps - bản đồ tài xế"
+                      className="absolute inset-0 h-full w-full"
+                      title="Bản đồ tài xế"
                     />
                   );
                 })()}

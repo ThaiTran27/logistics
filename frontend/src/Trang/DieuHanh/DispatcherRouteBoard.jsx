@@ -8,7 +8,7 @@ import {
 } from '../../utils/govapMap.js';
 import { isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import { apiFetch as fetch } from '../../utils/apiFetch.js';
-import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
+import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
 
 
 const normalizeArea = (value) => String(value || '')
@@ -613,17 +613,18 @@ export default function DispatcherRouteBoard({
                   ? `${stops[0].lat},${stops[0].lng}`
                   : position
                     ? `${position.lat},${position.lng}`
-                    : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+                    : undefined;
                 const destinationStop = stops[stops.length - 1];
-                const destination = destinationStop?.lat && destinationStop?.lng
+                const destination = stops.length > 1 && destinationStop?.lat && destinationStop?.lng
                   ? `${destinationStop.lat},${destinationStop.lng}`
-                  : origin;
+                  : undefined;
                 const waypoints = stops.slice(1, -1).filter((stop) => stop.lat && stop.lng).map((stop) => `${stop.lat},${stop.lng}`);
                 return (
-                  <GoogleMapsEmbed
+                  <LogisticsRouteMap
                     origin={origin}
                     destination={destination}
                     waypoints={waypoints}
+                    originType={stops.length ? 'pickup' : 'driver'}
                     zoom={12}
                     title="Bản đồ tác nghiệp điều phối"
                   />

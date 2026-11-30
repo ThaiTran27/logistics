@@ -7,7 +7,7 @@ import {
   Activity, Users, Clock, XCircle, Calendar, MapPin, Filter
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
+import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
 
 export default function DashboardGiamDoc() {
   // State hiển thị sau khi lọc
@@ -447,14 +447,20 @@ export default function DashboardGiamDoc() {
             <div className="mt-6 rounded-[32px] border border-slate-100 bg-white p-6 shadow-sm">
               <div className="mb-4">
                 <h3 className="text-xl font-black text-slate-800">Heatmap mật độ đơn hàng</h3>
-                <p className="mt-1 text-sm font-medium text-slate-500">Vị trí được tổng hợp từ tọa độ giao hàng thực tế; vòng tròn lớn và đậm biểu thị nhiều đơn hơn.</p>
+                <p className="mt-1 text-sm font-medium text-slate-500">Các ghim hiển thị tọa độ giao hàng thực tế trong bộ lọc đã chọn.</p>
               </div>
               {heatmapPoints.length > 0 ? (
-                <GoogleMapsEmbed
-                  point={`${heatmapPoints[0].lat},${heatmapPoints[0].lng}`}
+                <BaseLogisticsMap
+                  center={[Number(heatmapPoints[0].lat), Number(heatmapPoints[0].lng)]}
                   zoom={13}
-                  className="h-[420px] w-full rounded-2xl border-0"
-                  title="Bản đồ mật độ đơn hàng"
+                  fitRoute={false}
+                  className="h-[420px] w-full rounded-2xl"
+                  markers={heatmapPoints.map((point, index) => ({
+                    id: point.id ?? `delivery-${index}`,
+                    position: [Number(point.lat), Number(point.lng)],
+                    type: 'dropoff',
+                    title: `Vị trí giao hàng ${index + 1}`
+                  }))}
                 />
               ) : (
                 <div className="flex h-48 items-center justify-center rounded-2xl bg-slate-50 text-sm font-medium text-slate-500">

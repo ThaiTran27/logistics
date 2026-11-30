@@ -5,8 +5,8 @@ import * as XLSX from 'xlsx';
 import { Store, PackagePlus, ListOrdered, Wallet, LogOut, User, Phone, MapPin, DollarSign, Clock, Truck, CheckCircle, AlertCircle, PackageSearch, Scale, Calculator, Eye, X, Box, MapPinned, Printer, Camera, Zap, ShieldAlert, Navigation, Bell, FileSpreadsheet, Download, Upload, KeyRound, Webhook, Copy, RotateCw } from 'lucide-react';
 import Barcode from 'react-barcode';
 
-import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
-import GoogleMapPicker from '../../utils/GoogleMapPicker.jsx';
+import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
+import MapLocationPicker from '../../components/maps/MapLocationPicker.jsx';
 import {
   GOVAP_MAP_CENTER,
   isWithinGovapServiceArea
@@ -36,19 +36,21 @@ function LiveTrackingMap({ route, driverLocation }) {
     ? `${driverLocation.lat},${driverLocation.lng}`
     : routePoints[0]
       ? `${routePoints[0][0]},${routePoints[0][1]}`
-      : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
+      : undefined;
   const destination = routePoints[routePoints.length - 1]
     ? `${routePoints[routePoints.length - 1][0]},${routePoints[routePoints.length - 1][1]}`
     : origin;
   const waypoints = routePoints.slice(driverLocation ? 0 : 1, -1).map((point) => `${point[0]},${point[1]}`);
 
   return (
-    <GoogleMapsEmbed
+    <LogisticsRouteMap
       origin={origin}
       destination={destination}
       waypoints={waypoints}
+      originType={driverLocation ? 'driver' : 'pickup'}
+      center={GOVAP_MAP_CENTER}
       zoom={13}
-      className="h-72 w-full rounded-2xl border-0"
+      className="h-72 w-full rounded-2xl"
       title="Bản đồ theo dõi tài xế"
     />
   );
@@ -56,7 +58,7 @@ function LiveTrackingMap({ route, driverLocation }) {
 
 function ShopMapPicker({ value, onSelect }) {
   return (
-    <GoogleMapPicker value={value} onSelect={onSelect} onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')} />
+    <MapLocationPicker value={value} onSelect={onSelect} onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')} />
   );
 }
 
@@ -1288,7 +1290,7 @@ export default function QuanLyDonHang() {
                     </button>
                     {showProfileMap && (
                       <div className="mt-3 overflow-hidden rounded-xl">
-                        <GoogleMapPicker
+                        <MapLocationPicker
                           value={{
                             lat: profileLocationValid ? Number(shopProfile.shop_lat) : GOVAP_MAP_CENTER[0],
                             lng: profileLocationValid ? Number(shopProfile.shop_lng) : GOVAP_MAP_CENTER[1]
@@ -1859,7 +1861,7 @@ export default function QuanLyDonHang() {
                     {showReceiverMap && (
                       <div className="mt-4 rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 p-2">
                         <p className="px-2 pb-2 text-sm font-semibold text-slate-700">Lấy tọa độ trên Google Maps rồi nhập bên dưới để chọn điểm giao.</p>
-                        <GoogleMapPicker
+                        <MapLocationPicker
                           value={{
                             lat: Number(form.receiver_lat ?? form.shop_lat ?? GOVAP_MAP_CENTER[0]),
                             lng: Number(form.receiver_lng ?? form.shop_lng ?? GOVAP_MAP_CENTER[1])

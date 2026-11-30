@@ -188,9 +188,13 @@ VITE_API_URL=http://localhost:5000
 
 Sau khi chỉnh biến môi trường, khởi động lại Vite để nạp cấu hình mới. Khi API mất kết nối, app tài xế hiện một thanh trạng thái và kiểm tra lại theo backoff; lỗi mạng, 401 và 500 được hiển thị bằng thông báo tiếng Việt.
 
-### Bản đồ và chỉ đường tự host
+### Bản đồ và chỉ đường
 
-Giao diện bản đồ dùng giao diện riêng trên dữ liệu OpenStreetMap tự host; khi chạy, tile và chỉ đường được phục vụ từ Docker trên máy local, không gọi Google Maps, Nominatim, Photon, CARTO hoặc Esri. Phạm vi tạo đơn được giới hạn ở sáu phường An Hội Đông, An Hội Tây, An Nhơn, Gò Vấp, Hạnh Thông và Thông Tây Hội; backend xác thực cả tọa độ lấy hàng lẫn giao hàng.
+Ứng dụng dùng Leaflet làm SDK bản đồ. Trên hosting (Vercel/Render), nền thường mặc định dùng CARTO Positron qua HTTPS và lớp vệ tinh mặc định dùng Esri World Imagery; cả hai hiển thị attribution trên bản đồ. Hai nguồn tile này không cần API key, nhưng vẫn phụ thuộc vào mạng và điều khoản/giới hạn sử dụng của nhà cung cấp. Với lưu lượng production cao hoặc yêu cầu tự chủ dữ liệu, nên host TileServer-GL riêng có HTTPS và dữ liệu bản đồ phù hợp.
+
+Có thể cấu hình các biến sau trong Environment Variables của frontend host rồi redeploy. Tile URL phải truy cập công khai bằng HTTPS từ trình duyệt người dùng. `VITE_MAP_TILE_URL` và `VITE_MAP_TILE_ATTRIBUTION` tùy chọn để dùng tile thường tự host; `VITE_MAP_SATELLITE_TILE_URL` và `VITE_MAP_SATELLITE_ATTRIBUTION` tùy chọn để thay tile vệ tinh. Nếu không đặt, ứng dụng dùng CARTO Positron/Esri mặc định. Các biến `VITE_*` được nhúng vào bundle khi build, nên đổi biến cần redeploy frontend.
+
+Phạm vi tạo đơn được giới hạn ở sáu phường An Hội Đông, An Hội Tây, An Nhơn, Gò Vấp, Hạnh Thông và Thông Tây Hội; backend xác thực cả tọa độ lấy hàng lẫn giao hàng.
 
 Các tệp bản đồ dung lượng lớn được bỏ khỏi Git. Nếu `backend\map-data` chưa có dữ liệu, tải hai tệp nguồn bằng PowerShell tại thư mục gốc:
 
@@ -214,7 +218,7 @@ docker compose logs --tail 100 map-extract map-routing map-tiles
 Invoke-WebRequest http://localhost:8080/styles/govap/style.json
 ```
 
-Các cổng tile `8080` và định tuyến `5001` mặc định chỉ bind vào `127.0.0.1`; không mở trực tiếp ra Internet. Nếu cần các máy trong mạng nội bộ truy cập bản đồ, đặt `MAP_BIND_ADDRESS=<IP-máy-chủ>` trong file `.env` ở thư mục gốc, cấu hình `VITE_MAP_TILE_URL=http://<IP-máy-chủ>:8080/styles/govap/{z}/{x}/{y}.png` và `VITE_API_URL=http://<IP-máy-chủ>:5000` trong `frontend\.env`, sau đó chạy lại `docker compose up -d`. Chỉ dùng IP nội bộ và giới hạn truy cập bằng tường lửa; không chuyển tiếp các cổng này ra Internet. Routing đang dùng profile `car.lua` của OSRM trên dữ liệu đường OSM: chỉ dẫn đường bộ là tham khảo, không phải dữ liệu giao thông thời gian thực hay profile xe máy chuyên biệt.
+Các cổng tile `8080` và định tuyến `5001` mặc định chỉ bind vào `127.0.0.1`; không mở trực tiếp ra Internet. Trong mạng nội bộ, đặt `MAP_BIND_ADDRESS=<IP-máy-chủ>` trong file `.env` ở thư mục gốc và dùng `VITE_MAP_TILE_URL=http://<IP-máy-chủ>:8080/styles/govap/{z}/{x}/{y}.png` trong `frontend\.env`, sau đó build/restart frontend. Đối với hosting công khai, không trỏ trình duyệt trực tiếp đến `localhost`, IP nội bộ, HTTP tile hoặc cổng tile mở thẳng Internet; hãy dùng endpoint HTTPS có kiểm soát hoặc để mặc định CARTO. Routing đang dùng profile `car.lua` của OSRM trên dữ liệu đường OSM: chỉ dẫn đường bộ là tham khảo, không phải dữ liệu giao thông thời gian thực hay profile xe máy chuyên biệt.
 
 ### Tối ưu lộ trình lấy/giao
 
@@ -489,7 +493,7 @@ Các đơn này được seed ở nhiều trạng thái khác nhau để kiểm 
 | `Unknown database 'smart_logistics_v2'` | Chưa chạy hết `backend/smart_logistics_v2.sql`, hoặc script chạy trên kết nối/schema khác. Thực hiện lại mục 3 trên database test và xác nhận schema bằng `SELECT DATABASE();`. |
 | Lỗi tạo bảng hoặc thiếu bảng khi chạy SQL | Kiểm tra MySQL là phiên bản 8.0 trở lên và xem lỗi đầu tiên trong **Action Output**. Đảm bảo chạy toàn bộ file SQL trên đúng kết nối; sau khi import thành công hãy khởi động lại backend để backend tạo các bảng mở rộng còn thiếu. |
 | Frontend mở được nhưng API lỗi | Kiểm tra backend/MySQL, `frontend/.env` và `VITE_API_URL`. Sau khi đổi URL, khởi động lại Vite. |
-| Bản đồ hiện nền xám/không thấy đường phố | Kiểm tra Docker Compose, trạng thái TileServer và cổng `8080`; frontend phải dùng đúng `VITE_MAP_TILE_URL`. Bản đồ được tự host, không dự phòng sang nhà cung cấp tile bên ngoài. |
+| Bản đồ hiện nền xám/không thấy đường phố | Kiểm tra yêu cầu tile trong DevTools Network. Trên hosting xác nhận người dùng có thể truy cập URL HTTPS của nhà cung cấp hoặc `VITE_MAP_TILE_URL`; sau khi đổi biến `VITE_*`, redeploy frontend. Với TileServer tự host, kiểm tra HTTPS, attribution, dữ liệu MBTiles và cấu hình TileServer. |
 | Đã nhập địa chỉ nhưng báo chưa chọn điểm | Địa chỉ dạng chữ không tự tra tọa độ. Bấm **Chọn trên bản đồ**, ghim vị trí thực tế trong một trong sáu phường Gò Vấp; điểm ngoài vùng bị từ chối. |
 | Không tải được chỉ đường | Kiểm tra container OSRM, cổng `5001` và API backend; chỉ đường dùng dữ liệu OSM đã cắt vùng, không có dữ liệu giao thông thời gian thực. |
 | Báo không có quyền | Đăng nhập đúng tài khoản/role của màn hình; đăng xuất và đăng nhập lại sau khi đổi tài khoản. |

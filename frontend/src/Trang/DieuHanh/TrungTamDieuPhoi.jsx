@@ -5,7 +5,7 @@ import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import { Truck, MapPin, Navigation, Search, CheckCircle, Clock, Map, FileText, Send, Zap, Users, Package, ShieldCheck, RotateCw, AlertCircle } from 'lucide-react';
 import { getOrderStatusLabel, isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import DispatcherRouteBoard from './DispatcherRouteBoard.jsx';
-import { GoogleMapsEmbed } from '../../utils/googleMaps.jsx';
+import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
 
 const normalizeAreaText = (value) => String(value || '')
   .toLocaleLowerCase('vi')
@@ -907,12 +907,20 @@ export default function TrungTamDieuPhoi() {
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><h2 className="font-black">GPS xe tải đang chạy</h2><button type="button" onClick={taiDuLieuFleet} className="rounded-lg bg-slate-100 p-2" aria-label="Làm mới vị trí"><RotateCw size={16} /></button></div>
                 <div className="relative z-0 isolate h-64 overflow-hidden rounded-xl">
-                  <GoogleMapsEmbed
-                    point={linehaulPositions[0]
-                      ? `${linehaulPositions[0].lat},${linehaulPositions[0].lng}`
-                      : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`}
+                  <BaseLogisticsMap
+                    center={linehaulPositions[0]
+                      ? [Number(linehaulPositions[0].lat), Number(linehaulPositions[0].lng)]
+                      : GOVAP_MAP_CENTER}
                     zoom={13}
-                    title="GPS xe tải đang chạy"
+                    fitRoute={false}
+                    className="h-full w-full"
+                    markers={linehaulPositions.map((position, index) => ({
+                      id: position.id ?? `linehaul-${index}`,
+                      position: [Number(position.lat), Number(position.lng)],
+                      type: 'driver',
+                      heading: position.heading,
+                      title: position.vehicle_plate || `Xe trung chuyển ${index + 1}`
+                    }))}
                   />
                 </div>
                 {!linehaulPositions.length && <p className="text-sm text-slate-500">Chưa có xe tải đang truyền vị trí GPS.</p>}
@@ -1311,10 +1319,21 @@ export default function TrungTamDieuPhoi() {
             <div className="relative z-0 isolate flex-1 w-full bg-white rounded-[24px] shadow-sm border border-slate-200 overflow-hidden">
               {(() => {
                 const positions = Object.values(viTriTaiXeMap || {}).filter((pos) => Number.isFinite(Number(pos?.lat)) && Number.isFinite(Number(pos?.lng)));
-                const point = positions[0]
-                  ? `${positions[0].lat},${positions[0].lng}`
-                  : `${GOVAP_MAP_CENTER[0]},${GOVAP_MAP_CENTER[1]}`;
-                return <GoogleMapsEmbed point={point} zoom={positions[0] ? 13 : 12} title="Bản đồ giám sát tài xế" />;
+                return (
+                  <BaseLogisticsMap
+                    center={positions[0] ? [Number(positions[0].lat), Number(positions[0].lng)] : GOVAP_MAP_CENTER}
+                    zoom={positions[0] ? 13 : 12}
+                    fitRoute={false}
+                    className="h-full w-full"
+                    markers={positions.map((position, index) => ({
+                      id: position.driver_id ?? `driver-${index}`,
+                      position: [Number(position.lat), Number(position.lng)],
+                      type: 'driver',
+                      heading: position.heading,
+                      title: position.full_name || `Tài xế ${index + 1}`
+                    }))}
+                  />
+                );
               })()}
             </div>
           </div>
