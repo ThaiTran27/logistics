@@ -14,12 +14,13 @@ import BaseLogisticsMap from './BaseLogisticsMap.jsx';
 import {
   GOVAP_MAP_BOUNDS,
   GOVAP_MAP_CENTER,
+  findGovapWard,
   isWithinGovapServiceArea
 } from '../../utils/govapMap.js';
 import { toMapPosition } from './mapUtils.js';
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
-const ARCGIS_REVERSE_URL = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode';
+const BIG_DATA_CLOUD_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
 const NOMINATIM_MIN_INTERVAL = 1000;
 
 function getInitialCenter(value) {
@@ -28,6 +29,110 @@ function getInitialCenter(value) {
 
 function getCoordinateText(position) {
   return `${position[0].toFixed(6)}, ${position[1].toFixed(6)}`;
+}
+
+function getLocalFallback(position) {
+  const wardName = findGovapWard(position[0], position[1])?.properties?.fullName;
+  const ward = wardName || 'Phường Gò Vấp';
+  return {
+    primary: `Khu vực ${ward}`,
+    neighborhood: ward,
+    district: 'Quận Gò Vấp',
+    city: 'Thành phố Hồ Chí Minh'
+  };
+}
+
+function normalizeBigDataAddress(data, position) {
+  const resolvedLocality = data.locality || data.city || data.principalSubdivision;
+  if (!resolvedLocality) throw new Error('BigDataCloud không trả thông tin khu vực.');
+  const fallback = getLocalFallback(position);
+  return {
+    primary: `Khu vực ${data.locality || fallback.neighborhood}`,
+    neighborhood: data.locality || fallback.neighborhood,
+    district: fallback.district,
+    city: data.city || data.principalSubdivision || fallback.city
+  };
+}
+
+function normalizeOsmAddress(data, position) {
+  const address = data.address || {};
+  const fallback = getLocalFallback(position);
+  const road = address.road || address.pedestrian || address.residential || address.footway;
+  const streetAddress = [address.house_number, road].filter(Boolean).join(' ');
+  const neighborhood = address.suburb
+    || address.city_district
+    || address.neighbourhood
+    || fallback.neighborhood;
+  const district = address.city_district
+    || address.county
+    || address.district
+    || fallback.district;
+  const city = address.city || address.state || fallback.city;
+  const fallbackName = address.suburb || address.city_district || address.neighbourhood || neighborhood;
+  if (!streetAddress && !road && !address.neighbourhood && !address.suburb
+    && !address.city_district && !address.city && !address.state
+    && !address.county && !address.district) {
+    throw new Error('OpenStreetMap không trả thông tin khu vực.');
+  }
+
+  return {
+    primary: streetAddress || road || `Khu vực ${fallbackName}`,
+    neighborhood,
+    district,
+    city
+  };
+}
+
+function getReverseGeocodeUrls(position) {
+  const bigDataQuery = new URLSearchParams({
+    latitude: String(position[0]),
+    longitude: String(position[1]),
+    localityLanguage: 'vi'
+  });
+  const osmQuery = new URLSearchParams({
+    format: 'jsonv2',
+    lat: String(position[0]),
+    lon: String(position[1]),
+    zoom: '18',
+    addressdetails: '1'
+  });
+  return [
+    `${BIG_DATA_CLOUD_URL}?${bigDataQuery}`,
+    `${NOMINATIM_URL}/reverse?${osmQuery}`
+  ];
+}
+
+async function fetchNominatim(url, nextRequestAt, signal) {
+  await waitForNominatimSlot(nextRequestAt, signal);
+  if (signal.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+  return fetchJson(url, signal);
+}
+
+async function getFirstReverseAddress(position, nextRequestAt, signal) {
+  const [bigDataUrl, osmUrl] = getReverseGeocodeUrls(position);
+  const bigDataController = new AbortController();
+  const osmController = new AbortController();
+  const abortRequests = () => {
+    bigDataController.abort();
+    osmController.abort();
+  };
+  signal.addEventListener('abort', abortRequests, { once: true });
+
+  try {
+    const results = await Promise.any([
+      fetchJson(bigDataUrl, bigDataController.signal)
+        .then((data) => normalizeBigDataAddress(data, position)),
+      fetchNominatim(osmUrl, nextRequestAt, osmController.signal)
+        .then((data) => normalizeOsmAddress(data, position))
+    ]);
+    if (!results.primary && !results.neighborhood && !results.district && !results.city) {
+      throw new Error('Hai dịch vụ không trả về thông tin địa chỉ.');
+    }
+    return results;
+  } finally {
+    signal.removeEventListener('abort', abortRequests);
+    abortRequests();
+  }
 }
 
 function waitForNominatimSlot(nextRequestAt, signal) {
@@ -69,20 +174,6 @@ async function fetchJson(url, signal, timeoutMs = 1400) {
   }
 }
 
-async function fetchNominatimSearch(url, nextRequestAt, signal) {
-  await waitForNominatimSlot(nextRequestAt, signal);
-  if (signal.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  return fetchJson(url, signal);
-}
-
-function getArcgisReverseUrl(position) {
-  const query = new URLSearchParams({
-    location: `${position[1]},${position[0]}`,
-    f: 'json'
-  });
-  return `${ARCGIS_REVERSE_URL}?${query}`;
-}
-
 function toSearchPlace(result, index) {
   const position = toMapPosition([result?.lat, result?.lon]);
   if (!position || !result.display_name) return null;
@@ -119,7 +210,7 @@ export default function MapPlacePickerModal({
   const [initialCenter] = useState(() => getInitialCenter(value));
   const [center, setCenter] = useState(initialCenter);
   const [flyToPosition, setFlyToPosition] = useState(null);
-  const [arcgisAddress, setArcgisAddress] = useState(null);
+  const [reverseAddress, setReverseAddress] = useState(() => getLocalFallback(initialCenter));
   const [selectedChoice, setSelectedChoice] = useState('address');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -127,6 +218,7 @@ export default function MapPlacePickerModal({
   const [isSearchLoading, setIsSearchLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const nextNominatimRequestAt = useRef(0);
+  const isInitialReverseLookup = useRef(true);
   const centerRef = useRef(initialCenter);
   const searchInputRef = useRef(null);
   const isWithinServiceArea = isWithinGovapServiceArea(center[0], center[1]);
@@ -134,15 +226,17 @@ export default function MapPlacePickerModal({
   const isShortSearch = searchOpen && searchQuery.trim().length > 0
     && searchQuery.trim().length < 3;
   const coordinateText = getCoordinateText(center);
-  const shortLabel = arcgisAddress?.ShortLabel || arcgisAddress?.Address || '';
+  const shortLabel = reverseAddress.primary || getLocalFallback(center).primary;
   const locality = [
-    arcgisAddress?.Neighborhood,
-    arcgisAddress?.District,
-    arcgisAddress?.City
+    reverseAddress.neighborhood,
+    reverseAddress.district,
+    reverseAddress.city
   ].filter(Boolean).join(', ');
-  const areaName = [arcgisAddress?.District, arcgisAddress?.City]
-    .filter(Boolean)
-    .join(', ');
+  const areaName = [
+    reverseAddress.neighborhood,
+    reverseAddress.district,
+    reverseAddress.city
+  ].filter(Boolean).join(', ');
   const choices = useMemo(() => ([
     {
       id: 'address',
@@ -153,9 +247,7 @@ export default function MapPlacePickerModal({
     {
       id: 'area',
       primary: areaName,
-      detail: [arcgisAddress?.Neighborhood, arcgisAddress?.District, arcgisAddress?.City]
-        .filter(Boolean)
-        .join(', '),
+      detail: areaName,
       address: areaName
     },
     {
@@ -165,9 +257,6 @@ export default function MapPlacePickerModal({
       address: `Tọa độ GPS: ${coordinateText}`
     }
   ]), [
-    arcgisAddress?.City,
-    arcgisAddress?.District,
-    arcgisAddress?.Neighborhood,
     areaName,
     coordinateText,
     locality,
@@ -182,7 +271,7 @@ export default function MapPlacePickerModal({
     if (centerRef.current[0] === position[0] && centerRef.current[1] === position[1]) return;
     centerRef.current = position;
     setCenter(position);
-    setArcgisAddress(null);
+    setReverseAddress(getLocalFallback(position));
     setSelectedChoice('address');
     setSearchResults([]);
     setLookupError('');
@@ -203,25 +292,23 @@ export default function MapPlacePickerModal({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchJson(getArcgisReverseUrl(center), controller.signal)
-      .then((result) => {
-        if (result.error) {
-          throw new Error(result.error.message || 'ArcGIS không trả về địa chỉ.');
-        }
-        if (!controller.signal.aborted) {
-          setArcgisAddress(result.address || null);
-          if (!result.address?.ShortLabel && !result.address?.Address) {
-            setLookupError('ArcGIS không tìm thấy tên đường cho vị trí này.');
+    const delay = isInitialReverseLookup.current ? 0 : 400;
+    isInitialReverseLookup.current = false;
+    const timeoutId = window.setTimeout(() => {
+      setLookupError('');
+      getFirstReverseAddress(center, nextNominatimRequestAt, controller.signal)
+        .then((address) => {
+          if (!controller.signal.aborted) setReverseAddress(address);
+        })
+        .catch((error) => {
+          if (error.name !== 'AbortError' && !controller.signal.aborted) {
+            setReverseAddress(getLocalFallback(center));
+            setLookupError('Không kết nối được dịch vụ địa chỉ; đang dùng khu vực gần nhất.');
           }
-        }
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError' && !controller.signal.aborted) {
-          setArcgisAddress(null);
-          setLookupError(error.message || 'Không thể lấy địa chỉ từ ArcGIS.');
-        }
-      });
+        });
+    }, delay);
     return () => {
+      window.clearTimeout(timeoutId);
       controller.abort();
     };
   }, [center]);
@@ -241,7 +328,7 @@ export default function MapPlacePickerModal({
           viewbox: GOVAP_MAP_BOUNDS.toBBoxString(),
           bounded: '1'
         });
-        const results = await fetchNominatimSearch(
+        const results = await fetchNominatim(
           `${NOMINATIM_URL}/search?${query}`,
           nextNominatimRequestAt,
           controller.signal
