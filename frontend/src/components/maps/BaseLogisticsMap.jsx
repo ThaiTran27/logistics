@@ -7,8 +7,26 @@ import MapFloatingControls from './MapFloatingControls.jsx';
 import { toMapPosition } from './mapUtils.js';
 import './maps.css';
 
-const VECTOR_STYLE_URL = import.meta.env.VITE_MAP_STYLE_URL
-  || 'https://tiles.openfreemap.org/styles/liberty';
+const STREET_STYLE = {
+  version: 8,
+  sources: {
+    'esri-streets': {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+      ],
+      tileSize: 256,
+      attribution: 'Tiles &copy; Esri'
+    }
+  },
+  layers: [{
+    id: 'esri-streets-layer',
+    type: 'raster',
+    source: 'esri-streets',
+    minzoom: 0,
+    maxzoom: 19
+  }]
+};
 const SATELLITE_STYLE = {
   version: 8,
   sources: {
@@ -101,7 +119,7 @@ export default function BaseLogisticsMap({
     const [latitude, longitude] = initialOptionsRef.current.center;
     const map = new Map({
       container: mapContainerRef.current,
-      style: VECTOR_STYLE_URL,
+      style: STREET_STYLE,
       center: [longitude, latitude],
       zoom: initialOptionsRef.current.zoom,
       attributionControl: false,
@@ -114,7 +132,10 @@ export default function BaseLogisticsMap({
     });
     map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
 
-    const onLoad = () => setMapInstance(map);
+    const onLoad = () => {
+      map.resize();
+      setMapInstance(map);
+    };
     const onClick = (event) => callbacksRef.current.onMapClick?.(event.lngLat);
     const onMoveStart = () => callbacksRef.current.onMapMovingChange?.(true);
     const onMoveEnd = () => {
@@ -213,7 +234,7 @@ export default function BaseLogisticsMap({
   const toggleSatellite = () => {
     const nextIsSatellite = !isSatellite;
     setIsSatellite(nextIsSatellite);
-    mapInstance?.setStyle(nextIsSatellite ? SATELLITE_STYLE : VECTOR_STYLE_URL);
+    mapInstance?.setStyle(nextIsSatellite ? SATELLITE_STYLE : STREET_STYLE);
   };
 
   return (

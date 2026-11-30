@@ -14,6 +14,7 @@
 }
 
 .logistics-map .maplibregl-canvas {
+  filter: saturate(0.8) brightness(1.03) contrast(0.96);
   outline: none;
 }
 
