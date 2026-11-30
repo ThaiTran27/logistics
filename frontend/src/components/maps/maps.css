@@ -123,6 +123,16 @@
   height: 28px;
 }
 
+.logistics-marker__user-location {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 35%);
+}
+
 .logistics-map--satellite .logistics-marker__pin,
 .logistics-map--satellite .logistics-marker__vehicle {
   border-color: #fff;
@@ -176,13 +186,36 @@
   filter: drop-shadow(0 2px 1px rgb(15 23 42 / 16%));
 }
 
-.map-center-pin__ground {
+.map-center-pin__target {
   position: absolute;
-  bottom: -5px;
+  bottom: -15px;
   left: 50%;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border: 2px solid #1f2937;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 72%);
+  transform: translateX(-50%);
+}
+
+.map-center-pin__target > span {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: #111827;
-  transform: translateX(-50%);
+}
+
+.map-center-pin__drop,
+.map-center-pin__tip {
+  transition: transform 180ms ease;
+}
+
+.map-center-pin--moving .map-center-pin__drop {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+.map-center-pin--moving .map-center-pin__tip {
+  transform: translateY(-7px);
 }

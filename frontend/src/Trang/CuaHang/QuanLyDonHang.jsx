@@ -1663,46 +1663,44 @@ export default function QuanLyDonHang() {
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => setLocationPickerType('shop')}
-                      className={`rounded-2xl border-2 p-4 text-left transition-colors ${form.shop_location_verified ? 'border-blue-200 bg-blue-50/60' : 'border-slate-200 bg-white hover:border-blue-300'}`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-                          <MapPin size={19} />
+                  <div className="box-border w-full rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+                    <div className="relative">
+                      <span className="absolute bottom-8 left-[15px] top-8 w-px bg-gray-300" aria-hidden="true" />
+                      <button
+                        type="button"
+                        onClick={() => setLocationPickerType('shop')}
+                        className="relative flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition-colors hover:bg-gray-50"
+                      >
+                        <span className="z-10 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white">
+                          <span className="h-3 w-3 rounded-full border-2 border-white bg-blue-500 shadow ring-1 ring-blue-500" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Điểm lấy hàng</span>
-                          <span className="mt-1 block truncate text-sm font-semibold text-slate-900">
+                          <span className="block text-xs font-semibold text-gray-500">Điểm lấy hàng</span>
+                          <span className="mt-0.5 block truncate text-sm font-semibold text-gray-900">
                             {form.shop_address || 'Chọn vị trí lấy hàng'}
                           </span>
                         </span>
                         {form.shop_location_verified && <CheckCircle size={18} className="shrink-0 text-emerald-600" />}
-                      </span>
-                      <span className="mt-3 block text-xs font-medium text-blue-700">Chạm để chọn trên bản đồ</span>
-                    </button>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setLocationPickerType('receiver')}
-                      className={`rounded-2xl border-2 p-4 text-left transition-colors ${form.receiver_location_verified ? 'border-orange-200 bg-orange-50/60' : 'border-slate-200 bg-white hover:border-orange-300'}`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-700">
-                          <MapPin size={19} />
+                      <button
+                        type="button"
+                        onClick={() => setLocationPickerType('receiver')}
+                        className="relative flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition-colors hover:bg-gray-50"
+                      >
+                        <span className="z-10 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-[#4F46E5]">
+                          <MapPin size={20} fill="currentColor" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Điểm giao hàng</span>
-                          <span className="mt-1 block truncate text-sm font-semibold text-slate-900">
+                          <span className="block text-xs font-semibold text-gray-500">Điểm giao hàng</span>
+                          <span className="mt-0.5 block truncate text-sm font-semibold text-gray-900">
                             {form.receiver_address || 'Chọn vị trí giao hàng'}
                           </span>
                         </span>
                         {form.receiver_location_verified && <CheckCircle size={18} className="shrink-0 text-emerald-600" />}
-                      </span>
-                      <span className="mt-3 block text-xs font-medium text-orange-700">Chạm để chọn trên bản đồ</span>
-                    </button>
+                      </button>
+                    </div>
+                    <p className="ml-[42px] mt-1 text-xs text-gray-400">Chạm vào địa chỉ để chọn trên bản đồ</p>
                   </div>
 
                   <hr className="border-slate-100 my-2" />

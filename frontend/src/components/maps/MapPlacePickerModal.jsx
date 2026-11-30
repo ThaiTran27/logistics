@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
   Circle,
+  EllipsisVertical,
   Heart,
   LocateFixed,
   MapPin,
@@ -187,15 +187,15 @@ function toSearchPlace(result, index) {
   };
 }
 
-const MapCenterPin = memo(function MapCenterPin() {
+const MapCenterPin = memo(function MapCenterPin({ isMoving }) {
   return (
-    <div className="map-center-pin" aria-hidden="true">
+    <div className={`map-center-pin ${isMoving ? 'map-center-pin--moving' : ''}`} aria-hidden="true">
       <span className="map-center-pin__drop">
         <Package size={18} strokeWidth={2.2} />
         <Heart className="map-center-pin__heart" size={9} fill="white" strokeWidth={2.5} />
       </span>
       <span className="map-center-pin__tip" />
-      <span className="map-center-pin__ground" />
+      <span className="map-center-pin__target"><span /></span>
     </div>
   );
 });
@@ -210,12 +210,14 @@ export default function MapPlacePickerModal({
   const [initialCenter] = useState(() => getInitialCenter(value));
   const [center, setCenter] = useState(initialCenter);
   const [flyToPosition, setFlyToPosition] = useState(null);
+  const [userPosition, setUserPosition] = useState(null);
   const [reverseAddress, setReverseAddress] = useState(() => getLocalFallback(initialCenter));
   const [selectedChoice, setSelectedChoice] = useState('address');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isSearchLoading, setIsSearchLoading] = useState(false);
+  const [isMapMoving, setIsMapMoving] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const nextNominatimRequestAt = useRef(0);
   const isInitialReverseLookup = useRef(true);
@@ -223,6 +225,9 @@ export default function MapPlacePickerModal({
   const searchInputRef = useRef(null);
   const isWithinServiceArea = isWithinGovapServiceArea(center[0], center[1]);
   const modalTitle = `Chọn ${title.toLocaleLowerCase('vi')}`;
+  const modalSubtitle = title.toLocaleLowerCase('vi').includes('lấy')
+    ? 'Xác nhận hoặc thay đổi điểm lấy hàng của bạn'
+    : 'Xác nhận hoặc thay đổi điểm đến của bạn';
   const isShortSearch = searchOpen && searchQuery.trim().length > 0
     && searchQuery.trim().length < 3;
   const coordinateText = getCoordinateText(center);
@@ -282,6 +287,22 @@ export default function MapPlacePickerModal({
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!navigator.geolocation) return undefined;
+    let active = true;
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const position = toMapPosition([coords.latitude, coords.longitude]);
+        if (active && position) setUserPosition(position);
+      },
+      () => {},
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+    );
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -361,6 +382,7 @@ export default function MapPlacePickerModal({
       ({ coords }) => {
         const position = toMapPosition([coords.latitude, coords.longitude]);
         if (!position) return;
+        setUserPosition(position);
         setFlyToPosition(position);
       },
       (error) => setLookupError(error.message || 'Không thể lấy vị trí GPS.'),
@@ -394,12 +416,14 @@ export default function MapPlacePickerModal({
       <div className="relative min-h-0 flex-1">
         <BaseLogisticsMap
           center={initialCenter}
+          markers={userPosition ? [{ id: 'user-location', type: 'user', position: userPosition }] : []}
           flyToPosition={flyToPosition}
           zoom={16}
           className="h-full w-full"
           fitRoute={false}
           showControls={false}
           onCenterChange={handleCenterChange}
+          onMapMovingChange={setIsMapMoving}
           updateViewport={false}
           title={modalTitle}
         />
@@ -420,16 +444,14 @@ export default function MapPlacePickerModal({
         >
           <LocateFixed size={20} />
         </button>
-        <MapCenterPin />
+        <MapCenterPin isMoving={isMapMoving} />
       </div>
 
-      <section className="relative z-10 flex max-h-[58vh] shrink-0 flex-col rounded-t-3xl border-t border-indigo-100 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_24px_rgba(79,70,229,0.12)] sm:px-6">
-        <div className="mb-3 flex items-center justify-between gap-3">
+      <section className="relative z-10 flex max-h-[58vh] shrink-0 flex-col rounded-t-3xl bg-white px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:px-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg font-black text-slate-900">{modalTitle}</h2>
-            <p className="mt-0.5 truncate text-xs text-slate-500">
-              {selectedAddress}
-            </p>
+            <h2 className="truncate text-lg font-bold text-gray-900">{modalTitle}</h2>
+            <p className="mt-0.5 truncate text-xs text-gray-500">{modalSubtitle}</p>
           </div>
           <button
             type="button"
@@ -441,7 +463,7 @@ export default function MapPlacePickerModal({
               setIsSearchLoading(false);
               setLookupError('');
             }}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${searchOpen ? 'bg-indigo-100 text-indigo-700' : 'bg-white text-slate-600'} hover:bg-indigo-50`}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${searchOpen ? 'bg-indigo-50 text-indigo-700' : 'bg-white text-gray-700'} hover:bg-gray-100`}
             aria-label={searchOpen ? 'Đóng tìm kiếm' : 'Tìm địa chỉ'}
             aria-expanded={searchOpen}
           >
@@ -468,7 +490,7 @@ export default function MapPlacePickerModal({
           </label>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain">
           {isShortSearch && (
             <p role="status" className="pb-2 text-center text-sm font-medium text-slate-500">
               Nhập ít nhất 3 ký tự để tìm địa chỉ.
@@ -498,6 +520,7 @@ export default function MapPlacePickerModal({
                   <span className="block truncate text-sm font-bold text-slate-900">{place.primary}</span>
                   <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-slate-500">{place.detail}</span>
                 </span>
+                <EllipsisVertical size={18} className="mt-1 shrink-0 text-gray-400" />
               </button>
             ))}
             {choices.map((choice) => {
@@ -508,17 +531,23 @@ export default function MapPlacePickerModal({
                   type="button"
                   key={choice.id}
                   onClick={() => setSelectedChoice(choice.id)}
-                  className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors ${isSelected ? 'bg-indigo-50' : 'bg-white hover:bg-slate-50'}`}
+                  className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors ${isSelected ? 'bg-indigo-50' : 'bg-white hover:bg-gray-50'}`}
                   aria-pressed={isSelected}
                 >
-                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${isSelected ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-700'}`}>
-                    {isSelected ? <MapPin size={18} fill="currentColor" /> : <Circle size={11} fill="currentColor" />}
+                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center ${isSelected ? 'text-indigo-600' : 'text-gray-800'}`}>
+                    {isSelected ? (
+                      <MapPin size={21} fill="currentColor" />
+                    ) : (
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-gray-800">
+                        <span className="h-2 w-2 rounded-full bg-gray-900" />
+                      </span>
+                    )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-slate-900">{choice.primary}</span>
-                    <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-slate-500">{choice.detail}</span>
+                    <span className="mt-0.5 block truncate text-xs leading-relaxed text-slate-500">{choice.detail}</span>
                   </span>
-                  {isSelected && <Check size={17} className="mt-1 shrink-0 text-indigo-600" />}
+                  <EllipsisVertical size={18} className="mt-1 shrink-0 text-gray-400" />
                 </button>
               );
             })}
@@ -536,9 +565,9 @@ export default function MapPlacePickerModal({
         <button
           type="button"
           onClick={confirmLocation}
-          className="mt-3 w-full rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-black text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700"
+          className="mt-4 w-full rounded-xl bg-[#4F46E5] px-4 py-3.5 text-base font-semibold text-white shadow-md hover:bg-indigo-700"
         >
-          Xác nhận điểm đến
+          {title.toLocaleLowerCase('vi').includes('lấy') ? 'Xác nhận điểm lấy hàng' : 'Xác nhận điểm đến'}
         </button>
       </section>
     </div>
