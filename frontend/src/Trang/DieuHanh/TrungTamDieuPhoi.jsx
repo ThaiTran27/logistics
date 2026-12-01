@@ -719,9 +719,13 @@ export default function TrungTamDieuPhoi() {
   useEffect(() => {
     if (autoAssigningRef.current || !allOrders.length || !driverProfiles.length) return undefined;
 
-    const pendingOrders = allOrders.filter((order) => (
-      order.status === 'pending' && !order.pickup_shipper_id
-      || ['at_central_warehouse', 'at_destination_warehouse'].includes(order.status) && !order.delivery_shipper_id
+    const pendingOrders = (Array.isArray(allOrders) ? allOrders : []).filter((order) => (
+      order
+      && Number.isInteger(Number(order.id))
+      && (
+        order.status === 'pending' && !order.pickup_shipper_id
+        || ['at_central_warehouse', 'at_destination_warehouse'].includes(order.status) && !order.delivery_shipper_id
+      )
     ));
     const now = Date.now();
     const onlinePosition = (driverId) => {
@@ -730,7 +734,8 @@ export default function TrungTamDieuPhoi() {
       const timestamp = Number(position.timestampMs || Date.parse(position.timestamp));
       return Number.isFinite(timestamp) && now - timestamp <= 15 * 60 * 1000 ? position : null;
     };
-    const loads = new Map(driverProfiles.map((profile) => [profile.id, {
+    const profiles = (Array.isArray(driverProfiles) ? driverProfiles : []).filter((profile) => profile && Number.isInteger(Number(profile.id)));
+    const loads = new Map(profiles.map((profile) => [profile.id, {
       count: Number(profile.active_count || 0),
       weight: Number(profile.active_weight_kg || 0)
     }]));
@@ -745,7 +750,7 @@ export default function TrungTamDieuPhoi() {
       const key = `${taskType}:${order.id}`;
       if (autoAssignedOrdersRef.current.has(key)) return;
       const weight = Number(order.weight_kg || 0);
-      const candidates = driverProfiles.filter((profile) => {
+      const candidates = profiles.filter((profile) => {
         if (profile.role !== role || !onlinePosition(profile.id)) return false;
         const load = loads.get(profile.id);
         return load.count < Number(profile.max_active_orders || 10)
