@@ -31,6 +31,8 @@ export default function TrungTamDieuPhoi() {
   const [autoDispatchPlan, setAutoDispatchPlan] = useState([]);
   const [autoDispatchBusy, setAutoDispatchBusy] = useState(false);
   const [autoDispatchMessage, setAutoDispatchMessage] = useState('');
+  const autoAssignedOrdersRef = useRef(new Set());
+  const autoAssigningRef = useRef(false);
   const [tuKhoa, setTuKhoa] = useState('');
   const [modalMo, setModalMo] = useState(false);
   const [donDangChon, setDonDangChon] = useState(null);
@@ -713,6 +715,99 @@ export default function TrungTamDieuPhoi() {
     setAutoDispatchMessage('Đã xử lý kế hoạch. Các đơn lỗi cần được kiểm tra và thử phân công lại.');
     await Promise.all([taiDuLieu(), taiHoSoTaiXe()]);
   };
+
+  useEffect(() => {
+    if (autoAssigningRef.current || !allOrders.length || !driverProfiles.length) return undefined;
+
+    const pendingOrders = allOrders.filter((order) => (
+      order.status === 'pending' && !order.pickup_shipper_id
+      || ['at_central_warehouse', 'at_destination_warehouse'].includes(order.status) && !order.delivery_shipper_id
+    ));
+    const now = Date.now();
+    const onlinePosition = (driverId) => {
+      const position = viTriTaiXeMap[driverId];
+      if (!position || position.routeStatus === 'offline') return null;
+      const timestamp = Number(position.timestampMs || Date.parse(position.timestamp));
+      return Number.isFinite(timestamp) && now - timestamp <= 15 * 60 * 1000 ? position : null;
+    };
+    const loads = new Map(driverProfiles.map((profile) => [profile.id, {
+      count: Number(profile.active_count || 0),
+      weight: Number(profile.active_weight_kg || 0)
+    }]));
+    const assignments = [];
+
+    pendingOrders.forEach((order) => {
+      const taskType = order.status === 'pending' ? 'pickup' : 'delivery';
+      const role = taskType === 'pickup' ? 'pickup_driver' : 'delivery_driver';
+      const targetLat = taskType === 'pickup' ? order.shop_lat : order.receiver_lat;
+      const targetLng = taskType === 'pickup' ? order.shop_lng : order.receiver_lng;
+      if (!Number.isFinite(Number(targetLat)) || !Number.isFinite(Number(targetLng))) return;
+      const key = `${taskType}:${order.id}`;
+      if (autoAssignedOrdersRef.current.has(key)) return;
+      const weight = Number(order.weight_kg || 0);
+      const candidates = driverProfiles.filter((profile) => {
+        if (profile.role !== role || !onlinePosition(profile.id)) return false;
+        const load = loads.get(profile.id);
+        return load.count < Number(profile.max_active_orders || 10)
+          && load.weight + weight <= Number(profile.max_payload_kg || 100);
+      }).sort((first, second) => {
+        const firstPosition = onlinePosition(first.id);
+        const secondPosition = onlinePosition(second.id);
+        const firstDistance = tinhKhoangCachKm(firstPosition.lat, firstPosition.lng, targetLat, targetLng);
+        const secondDistance = tinhKhoangCachKm(secondPosition.lat, secondPosition.lng, targetLat, targetLng);
+        const nearest = Math.min(firstDistance, secondDistance);
+        const firstLoad = loads.get(first.id);
+        const secondLoad = loads.get(second.id);
+        const firstScore = firstLoad.count / Math.max(1, Number(first.max_active_orders || 10))
+          + firstLoad.weight / Math.max(1, Number(first.max_payload_kg || 100));
+        const secondScore = secondLoad.count / Math.max(1, Number(second.max_active_orders || 10))
+          + secondLoad.weight / Math.max(1, Number(second.max_payload_kg || 100));
+        const firstNear = firstDistance <= nearest + 2;
+        const secondNear = secondDistance <= nearest + 2;
+        if (firstNear !== secondNear) return firstNear ? -1 : 1;
+        if (Math.abs(firstScore - secondScore) > 0.1) return firstScore - secondScore;
+        return firstDistance - secondDistance;
+      });
+      const driver = candidates[0];
+      if (!driver) return;
+      const load = loads.get(driver.id);
+      load.count += 1;
+      load.weight += weight;
+      autoAssignedOrdersRef.current.add(key);
+      assignments.push({ order, taskType, driverId: driver.id, key });
+    });
+
+    if (!assignments.length) return undefined;
+    autoAssigningRef.current = true;
+    void (async () => {
+      let assignedCount = 0;
+      try {
+        for (const assignment of assignments) {
+          const response = await fetch(`${API_URL}/api/orders/${assignment.order.id}/assign`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shipper_id: assignment.driverId, task_type: assignment.taskType })
+          });
+          const result = await response.json();
+          if (response.ok && result.success) {
+            assignedCount += 1;
+          } else {
+            autoAssignedOrdersRef.current.delete(assignment.key);
+          }
+        }
+        if (assignedCount) {
+          setAutoDispatchMessage(`Đã tự động phân công ${assignedCount} đơn cho tài xế đang trực tuyến.`);
+          await Promise.all([taiDuLieu(), taiHoSoTaiXe()]);
+        }
+      } catch (error) {
+        assignments.forEach(({ key }) => autoAssignedOrdersRef.current.delete(key));
+        console.error('Lỗi tự động phân công tài xế:', error);
+      } finally {
+        autoAssigningRef.current = false;
+      }
+    })();
+    return undefined;
+  }, [allOrders, driverProfiles, viTriTaiXeMap, taiDuLieu, taiHoSoTaiXe]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-100 font-sans text-slate-700">
