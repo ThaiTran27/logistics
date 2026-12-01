@@ -661,13 +661,20 @@ export default function TrungTamDieuPhoi() {
       }).sort((first, second) => {
         const firstLoad = loads.get(first.id) || { count: 0, weight: 0 };
         const secondLoad = loads.get(second.id) || { count: 0, weight: 0 };
-        const firstScore = firstLoad.count / Number(first.max_active_orders)
-          + firstLoad.weight / Number(first.max_payload_kg)
-          + (targetDistance(first) ?? 0) / 100;
-        const secondScore = secondLoad.count / Number(second.max_active_orders)
-          + secondLoad.weight / Number(second.max_payload_kg)
-          + (targetDistance(second) ?? 0) / 100;
-        return firstScore - secondScore;
+        const firstLoadScore = firstLoad.count / Math.max(1, Number(first.max_active_orders || 10))
+          + firstLoad.weight / Math.max(1, Number(first.max_payload_kg || 100));
+        const secondLoadScore = secondLoad.count / Math.max(1, Number(second.max_active_orders || 10))
+          + secondLoad.weight / Math.max(1, Number(second.max_payload_kg || 100));
+        const firstDistance = targetDistance(first) ?? Number.POSITIVE_INFINITY;
+        const secondDistance = targetDistance(second) ?? Number.POSITIVE_INFINITY;
+        const nearestDistance = Math.min(firstDistance, secondDistance);
+        const firstNear = firstDistance <= nearestDistance + 2;
+        const secondNear = secondDistance <= nearestDistance + 2;
+        if (firstNear !== secondNear) return firstNear ? -1 : 1;
+        if (Math.abs(firstLoadScore - secondLoadScore) > 0.1) {
+          return firstLoadScore - secondLoadScore;
+        }
+        return firstDistance - secondDistance;
       });
       const driver = eligible[0];
       if (!driver) return { order, taskType, driverId: null, state: 'blocked', message: 'Không có tài xế còn sức chứa hoặc phù hợp khu vực.' };

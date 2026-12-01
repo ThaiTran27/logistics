@@ -291,7 +291,12 @@ export default function DispatcherRouteBoard({
       const rightPosition = positions[right.id];
       const leftDistance = calcDistanceKm(leftPosition, targetLat, targetLng) ?? 1000;
       const rightDistance = calcDistanceKm(rightPosition, targetLat, targetLng) ?? 1000;
-      return leftLoad + leftDistance / 100 - (rightLoad + rightDistance / 100);
+      const nearestDistance = Math.min(leftDistance, rightDistance);
+      const leftNear = leftDistance <= nearestDistance + 2;
+      const rightNear = rightDistance <= nearestDistance + 2;
+      if (leftNear !== rightNear) return leftNear ? -1 : 1;
+      if (Math.abs(leftLoad - rightLoad) > 0.1) return leftLoad - rightLoad;
+      return leftDistance - rightDistance;
     });
     const driver = eligible[0];
     return driver ? {
