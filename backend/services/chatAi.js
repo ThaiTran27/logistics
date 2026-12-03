@@ -20,7 +20,9 @@ async function getConfiguredChatAiReply(message, history) {
     throw new Error('CHAT_AI_BASE_URL phải sử dụng HTTP hoặc HTTPS.');
   }
 
-  const response = await fetch(endpoint, {
+  let response;
+  try {
+    response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -42,12 +44,30 @@ async function getConfiguredChatAiReply(message, history) {
         { role: 'user', content: message }
       ]
     }),
-    signal: AbortSignal.timeout(20000)
-  });
+      signal: AbortSignal.timeout(20000)
+    });
+  } catch (error) {
+    console.error('Không kết nối được nhà cung cấp chatbot:', error.name || 'FetchError');
+    throw new Error(error.name === 'TimeoutError' || error.name === 'AbortError'
+      ? 'Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại sau.'
+      : 'Không kết nối được dịch vụ AI. Vui lòng kiểm tra cấu hình backend.');
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     console.error('Nhà cung cấp chatbot trả lỗi:', response.status, result?.error?.message || 'No response body');
-    throw new Error('Dịch vụ AI đang bận hoặc chưa cấu hình đúng. Vui lòng thử lại hoặc chọn CSKH.');
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('API key AI không hợp lệ hoặc không có quyền sử dụng dịch vụ.');
+    }
+    if (response.status === 404) {
+      throw new Error('Không tìm thấy model hoặc endpoint AI. Vui lòng kiểm tra CHAT_AI_BASE_URL và CHAT_AI_MODEL.');
+    }
+    if (response.status === 429) {
+      throw new Error('Dịch vụ AI đang quá tải hoặc đã hết hạn mức. Vui lòng thử lại sau.');
+    }
+    if (response.status >= 500) {
+      throw new Error('Nhà cung cấp AI đang gặp sự cố. Vui lòng thử lại sau.');
+    }
+    throw new Error('Nhà cung cấp AI từ chối yêu cầu. Vui lòng kiểm tra cấu hình model và endpoint.');
   }
   const reply = result?.choices?.[0]?.message?.content;
   if (typeof reply !== 'string' || !reply.trim()) {

@@ -47,4 +47,21 @@ describe('configured chat AI provider', () => {
       { role: 'user', content: 'Cước giao hàng bao nhiêu?' }
     ]);
   });
+
+  it.each([
+    [401, 'API key AI không hợp lệ hoặc không có quyền sử dụng dịch vụ.'],
+    [404, 'Không tìm thấy model hoặc endpoint AI. Vui lòng kiểm tra CHAT_AI_BASE_URL và CHAT_AI_MODEL.'],
+    [429, 'Dịch vụ AI đang quá tải hoặc đã hết hạn mức. Vui lòng thử lại sau.'],
+    [503, 'Nhà cung cấp AI đang gặp sự cố. Vui lòng thử lại sau.']
+  ])('reports a useful message for provider HTTP %i', async (status, message) => {
+    vi.stubEnv('CHAT_AI_API_KEY', 'test-key');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status,
+      json: async () => ({ error: { message: 'provider detail' } })
+    }));
+
+    await expect(getConfiguredChatAiReply('Xin chào', []))
+      .rejects.toThrow(message);
+  });
 });
