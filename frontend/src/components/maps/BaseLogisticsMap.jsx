@@ -52,6 +52,18 @@ setWorkerUrl(maplibreWorkerUrl);
 const ROUTE_SOURCE_ID = 'logistics-route';
 const ROUTE_LAYER_ID = 'logistics-route-line';
 const ROUTE_CASING_LAYER_ID = 'logistics-route-casing';
+const NEXT_SOURCE_ID = 'logistics-route-next';
+const NEXT_LAYER_ID = 'logistics-route-next-line';
+const NEXT_CASING_LAYER_ID = 'logistics-route-next-casing';
+
+function geometryToPositions(geometry) {
+  const coordinates = Array.isArray(geometry) ? geometry : geometry?.coordinates;
+  if (!Array.isArray(coordinates)) return null;
+  const positions = coordinates
+    .map((coordinate) => toMapPosition([coordinate?.[1], coordinate?.[0]]))
+    .filter(Boolean);
+  return positions.length > 1 ? positions : null;
+}
 
 function getRouteBounds(routePositions) {
   const coordinates = routePositions.map(([latitude, longitude]) => [longitude, latitude]);
@@ -86,6 +98,8 @@ export default function BaseLogisticsMap({
   markers = [],
   route = [],
   routeGeometry = null,
+  secondaryRouteGeometry = null,
+  routePulse = false,
   fitRoute = true,
   centerOnPosition,
   onMapClick,
@@ -113,14 +127,9 @@ export default function BaseLogisticsMap({
     [route]
   );
   // Đường đi thực tế theo mạng lưới đường (GeoJSON [lng, lat]) nếu có; nếu không thì nối thẳng các điểm.
-  const roadPositions = useMemo(() => {
-    const coordinates = Array.isArray(routeGeometry) ? routeGeometry : routeGeometry?.coordinates;
-    if (!Array.isArray(coordinates)) return null;
-    const positions = coordinates
-      .map((coordinate) => toMapPosition([coordinate?.[1], coordinate?.[0]]))
-      .filter(Boolean);
-    return positions.length > 1 ? positions : null;
-  }, [routeGeometry]);
+  const roadPositions = useMemo(() => geometryToPositions(routeGeometry), [routeGeometry]);
+  // Các chặng sau (điểm ưu tiên 2, 3… rồi về kho) vẽ nhạt, nằm dưới đường chính.
+  const nextPositions = useMemo(() => geometryToPositions(secondaryRouteGeometry), [secondaryRouteGeometry]);
   const linePositions = roadPositions || routePositions;
   const centerKey = mapCenter.join(',');
   const routeKey = routePositions.map(([latitude, longitude]) => `${latitude},${longitude}`).join('|');
@@ -281,6 +290,89 @@ export default function BaseLogisticsMap({
       mapInstance.off('idle', retryIfMissing);
     };
   }, [mapInstance, lineKey, linePositions, roadPositions]);
+
+  useEffect(() => {
+    if (!mapInstance) return undefined;
+    const updateNextLayer = () => {
+      try {
+        if (!nextPositions) {
+          if (mapInstance.getLayer(NEXT_LAYER_ID)) mapInstance.removeLayer(NEXT_LAYER_ID);
+          if (mapInstance.getLayer(NEXT_CASING_LAYER_ID)) mapInstance.removeLayer(NEXT_CASING_LAYER_ID);
+          if (mapInstance.getSource(NEXT_SOURCE_ID)) mapInstance.removeSource(NEXT_SOURCE_ID);
+          return;
+        }
+        const feature = getRouteFeature(nextPositions);
+        const source = mapInstance.getSource(NEXT_SOURCE_ID);
+        if (source) source.setData(feature);
+        else mapInstance.addSource(NEXT_SOURCE_ID, { type: 'geojson', data: feature });
+        // Chèn dưới đường chính (nếu đã có) để đường đến điểm ưu tiên 1 luôn nổi trên cùng.
+        const beforeId = mapInstance.getLayer(ROUTE_CASING_LAYER_ID) ? ROUTE_CASING_LAYER_ID : undefined;
+        if (!mapInstance.getLayer(NEXT_CASING_LAYER_ID)) {
+          mapInstance.addLayer({
+            id: NEXT_CASING_LAYER_ID,
+            type: 'line',
+            source: NEXT_SOURCE_ID,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 9], 'line-opacity': 0.9 }
+          }, beforeId);
+        }
+        if (!mapInstance.getLayer(NEXT_LAYER_ID)) {
+          mapInstance.addLayer({
+            id: NEXT_LAYER_ID,
+            type: 'line',
+            source: NEXT_SOURCE_ID,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#7fb2f0', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 6], 'line-opacity': 0.95 }
+          }, beforeId);
+        }
+      } catch {
+        // Style chưa sẵn sàng — thử lại ở sự kiện sau.
+      }
+    };
+    const retryIfMissing = () => {
+      if (nextPositions && !mapInstance.getLayer(NEXT_LAYER_ID)) updateNextLayer();
+    };
+    mapInstance.on('style.load', updateNextLayer);
+    mapInstance.on('styledata', retryIfMissing);
+    mapInstance.on('idle', retryIfMissing);
+    updateNextLayer();
+    return () => {
+      mapInstance.off('style.load', updateNextLayer);
+      mapInstance.off('styledata', retryIfMissing);
+      mapInstance.off('idle', retryIfMissing);
+    };
+  }, [mapInstance, nextPositions]);
+
+  // Đường tới điểm cần đến trước nhấp nháy (độ đậm dao động liên tục).
+  useEffect(() => {
+    if (!mapInstance || !routePulse) return undefined;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) return undefined;
+    let frameId = 0;
+    let lastFrame = 0;
+    const animate = (time) => {
+      frameId = window.requestAnimationFrame(animate);
+      if (time - lastFrame < 60) return;
+      lastFrame = time;
+      try {
+        if (mapInstance.getLayer(ROUTE_LAYER_ID)) {
+          const opacity = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(time / 180));
+          mapInstance.setPaintProperty(ROUTE_LAYER_ID, 'line-opacity', opacity);
+        }
+      } catch {
+        // Bỏ qua khung hình khi style đang đổi.
+      }
+    };
+    frameId = window.requestAnimationFrame(animate);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      try {
+        if (mapInstance.getLayer(ROUTE_LAYER_ID)) mapInstance.setPaintProperty(ROUTE_LAYER_ID, 'line-opacity', 1);
+      } catch {
+        // Bản đồ có thể đã bị huỷ.
+      }
+    };
+  }, [mapInstance, routePulse]);
 
   const toggleSatellite = () => {
     const nextIsSatellite = !isSatellite;

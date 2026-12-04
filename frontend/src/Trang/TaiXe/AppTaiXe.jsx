@@ -70,6 +70,8 @@ const distanceBetween = (first, second) => {
     * Math.sin(deltaLongitude / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 };
+const VEHICLE_RANK = { motorbike: 1, van: 2, truck: 3 };
+const VEHICLE_LABEL = { motorbike: 'Xe máy', van: 'Xe van', truck: 'Xe tải' };
 const KHO_TONG = { lat: 10.8231, lng: 106.6881, address: 'Kho tổng Gò Vấp - Số 2 Nguyễn Văn Bảo, Gò Vấp, TP. Hồ Chí Minh' };
 const getDeliveryCoordinates = (order) => {
   if (order.receiver_lat === null || order.receiver_lat === undefined || order.receiver_lat === ''
@@ -1459,14 +1461,7 @@ function MotorcycleDriverApp() {
     })
     .sort((first, second) => first.distance - second.distance)[0];
 
-  // Chỉ đường trực tiếp: từ vị trí GPS hiện tại tới điểm kế tiếp
-  // (ưu tiên điểm dừng trong lộ trình; nếu chưa có thì tới shop cần lấy / người nhận cần giao gần nhất).
-  const chosenNavStop = navStopKey
-    ? routeStops.find((stop) => stop.lat && stop.lng && `${stop.lat},${stop.lng}` === navStopKey)
-    : null;
-  const liveNextStop = chosenNavStop || (nextRouteStop?.lat && nextRouteStop?.lng
-    ? nextRouteStop
-    : routeStops.find((stop) => stop.lat && stop.lng));
+  // Chỉ đường trực tiếp trong app: tài xế bấm một điểm dừng thì đường dẫn tới đúng điểm đó.
   const moChiDuongTrongApp = (stop) => {
     setNavStopKey(stop?.lat && stop?.lng ? `${stop.lat},${stop.lng}` : null);
     setNationwideMap(false);
@@ -1476,58 +1471,93 @@ function MotorcycleDriverApp() {
   const khoTong = Number.isFinite(Number(routeInfo?.warehouse?.lat)) && Number.isFinite(Number(routeInfo?.warehouse?.lng))
     ? { lat: Number(routeInfo.warehouse.lat), lng: Number(routeInfo.warehouse.lng), address: routeInfo.warehouse.address || KHO_TONG.address }
     : KHO_TONG;
-  const donGanNhat = (orders, targetOf) => orders
-    .map((order) => ({ order, target: targetOf(order) }))
-    .filter((item) => item.target)
-    .map((item) => ({ ...item, distance: distanceBetween(viTriHienTai, item.target) }))
-    .sort((first, second) => first.distance - second.distance)[0] || null;
   const toaDoShop = (order) => {
     const lat = Number(order.shop_lat);
     const lng = Number(order.shop_lng);
     return Number.isFinite(lat) && Number.isFinite(lng) && lat && lng ? { lat, lng } : null;
   };
-  const stopTarget = liveNextStop ? { lat: Number(liveNextStop.lat), lng: Number(liveNextStop.lng), address: liveNextStop.address } : null;
+  // Phương tiện cần dùng cho một nhóm đơn: lấy loại xe lớn nhất (xe tải > xe van > xe máy).
+  const xeCanDung = (orders) => orders.reduce((best, order) => {
+    const vehicle = String(order.vehicle_type || 'motorbike');
+    return (VEHICLE_RANK[vehicle] || 0) > (VEHICLE_RANK[best] || 0) ? vehicle : best;
+  }, 'motorbike');
+  // Hàng đợi điểm cần đến, đánh số ưu tiên 1, 2, 3…: theo thứ tự lộ trình đã tối ưu,
+  // đơn chưa có trong lộ trình thì gom theo địa điểm và xếp theo khoảng cách gần nhất.
+  const lapHangDoi = (phaseOrders, targetOf, addressOf) => {
+    const phaseIds = new Set(phaseOrders.map((order) => Number(order.id)));
+    const fromRoute = routeStops
+      .filter((stop) => stop.lat && stop.lng && (stop.order_ids || []).some((id) => phaseIds.has(Number(id))))
+      .map((stop) => {
+        const ids = new Set((stop.order_ids || []).map(Number));
+        return {
+          key: `${stop.lat},${stop.lng}`,
+          lat: Number(stop.lat),
+          lng: Number(stop.lng),
+          address: stop.address,
+          orders: phaseOrders.filter((order) => ids.has(Number(order.id)))
+        };
+      });
+    const covered = new Set(fromRoute.flatMap((item) => item.orders.map((order) => Number(order.id))));
+    const groups = new Map();
+    phaseOrders.filter((order) => !covered.has(Number(order.id))).forEach((order) => {
+      const target = targetOf(order);
+      if (!target) return;
+      const key = `${target.lat},${target.lng}`;
+      const group = groups.get(key) || { key, lat: target.lat, lng: target.lng, address: addressOf(order), orders: [] };
+      group.orders.push(order);
+      groups.set(key, group);
+    });
+    const rest = [...groups.values()]
+      .sort((first, second) => distanceBetween(viTriHienTai, first) - distanceBetween(viTriHienTai, second));
+    return [...fromRoute, ...rest].map((item, index) => ({ ...item, priority: index + 1, vehicle: xeCanDung(item.orders) }));
+  };
 
-  // Xác định chặng hiện tại giống app gọi xe: đi lấy hàng → về kho, hoặc về kho nhận hàng → đi giao.
+  // Xác định chặng hiện tại giống app gọi xe: đi lấy hàng theo thứ tự ưu tiên → về kho,
+  // hoặc về kho nhận hàng → đi giao theo thứ tự.
   const liveLeg = (() => {
+    const fromQueue = (queue, type, label, thenWarehouse) => {
+      if (!queue.length) return null;
+      const target = queue.find((item) => item.key === navStopKey) || queue[0];
+      return { queue, target, type, label, thenWarehouse, vehicle: target.vehicle };
+    };
+    const toWarehouse = (label, orders) => ({
+      queue: [], target: khoTong, type: 'warehouse', label, thenWarehouse: false, vehicle: xeCanDung(orders)
+    });
     if (isPickupDriver) {
       const canLay = donDangChay.filter((order) => order.status === 'picking');
-      if (canLay.length) {
-        const nearest = donGanNhat(canLay, toaDoShop);
-        const target = stopTarget || (nearest && { ...nearest.target, address: nearest.order.shop_address });
-        if (target) return { target, type: 'pickup', label: 'Đến lấy hàng', thenWarehouse: true };
-      }
-      if (donDangChay.length) return { target: khoTong, type: 'warehouse', label: 'Về kho', thenWarehouse: false };
-      return null;
+      const leg = fromQueue(lapHangDoi(canLay, toaDoShop, (order) => order.shop_address), 'pickup', 'Đến lấy hàng', true);
+      if (leg) return leg;
+      return donDangChay.length ? toWarehouse('Về kho', donDangChay) : null;
     }
     const dangGiao = donDangChay.filter((order) => order.status === 'delivering');
-    if (dangGiao.length) {
-      const nearest = donGanNhat(dangGiao, getDeliveryCoordinates);
-      const target = stopTarget || (nearest && { ...nearest.target, address: nearest.order.receiver_address });
-      if (target) return { target, type: 'dropoff', label: 'Đến giao hàng', thenWarehouse: false };
-    }
+    const giao = fromQueue(lapHangDoi(dangGiao, getDeliveryCoordinates, (order) => order.receiver_address), 'dropoff', 'Đến giao hàng', false);
+    if (giao) return giao;
     const dangHoan = donDangChay.filter((order) => order.status === 'returning');
-    if (dangHoan.length) {
-      const nearest = donGanNhat(dangHoan, toaDoShop);
-      if (nearest) return { target: { ...nearest.target, address: nearest.order.shop_address }, type: 'pickup', label: 'Hoàn hàng về shop', thenWarehouse: false };
-    }
-    if (donDangChay.some((order) => ['at_central_warehouse', 'at_destination_warehouse'].includes(order.status))) {
-      return { target: khoTong, type: 'warehouse', label: 'Về kho nhận hàng', thenWarehouse: false };
-    }
-    return null;
+    const hoan = fromQueue(lapHangDoi(dangHoan, toaDoShop, (order) => order.shop_address), 'pickup', 'Hoàn hàng về shop', false);
+    if (hoan) return hoan;
+    const oKho = donDangChay.filter((order) => ['at_central_warehouse', 'at_destination_warehouse'].includes(order.status));
+    return oKho.length ? toWarehouse('Về kho nhận hàng', oKho) : null;
   })();
   const liveTarget = liveLeg ? `${liveLeg.target.lat},${liveLeg.target.lng}` : undefined;
   const liveWarehouse = `${khoTong.lat},${khoTong.lng}`;
   const liveTargetAddress = liveLeg?.target.address || (liveLeg?.type === 'warehouse' ? khoTong.address : diemDen);
   const liveOrigin = `${viTriHienTai.lat},${viTriHienTai.lng}`;
+  const liveMapEnabled = tabHienTai === 'bando' && !nationwideMap;
+  // Đường chính: vị trí tài xế → điểm cần đến trước (nhấp nháy).
   const {
     directions: liveDirections,
     error: liveDirectionsError,
     loading: liveDirectionsLoading
-  } = useRoadDirections(
-    [liveOrigin, liveTarget, ...(liveLeg?.thenWarehouse ? [liveWarehouse] : [])],
-    { enabled: tabHienTai === 'bando' && !nationwideMap }
-  );
+  } = useRoadDirections([liveOrigin, liveTarget], { enabled: liveMapEnabled });
+  // Đường các chặng sau: điểm hiện tại → các điểm ưu tiên tiếp theo → (về kho).
+  const liveLaterPoints = liveLeg
+    ? [
+      liveTarget,
+      ...liveLeg.queue.filter((item) => item !== liveLeg.target).slice(0, 20).map((item) => `${item.lat},${item.lng}`),
+      ...(liveLeg.thenWarehouse ? [liveWarehouse] : [])
+    ]
+    : [];
+  const { directions: liveLaterDirections } = useRoadDirections(liveLaterPoints, { enabled: liveMapEnabled && liveLaterPoints.length > 1 });
   // OSRM: bước 0 là "Bắt đầu" (quãng đường tới ngã rẽ đầu tiên), bước 1 là thao tác kế tiếp.
   const liveSteps = liveDirections?.steps || [];
   const liveNextStep = liveSteps[1] || liveSteps[0] || null;
@@ -1918,11 +1948,12 @@ function MotorcycleDriverApp() {
                       {formatRouteDistance(liveDistanceToNextStep)} · <span className="capitalize">{liveNextStep.instruction}</span>
                     </p>
                     <p className="truncate text-[11px] font-semibold opacity-90">
-                      {liveLeg?.label || 'Đến'}: {liveTargetAddress}{liveLeg?.thenWarehouse ? ' → về kho' : ''}
+                      {liveLeg?.label || 'Đến'}{liveLeg?.target.priority ? ` (điểm ${liveLeg.target.priority}/${liveLeg.queue.length})` : ''}: {liveTargetAddress}
                     </p>
                   </div>
                   <div className="shrink-0 text-right text-[11px] font-bold">
-                    <p>{liveLeg?.thenWarehouse ? 'Tổng ' : ''}{formatRouteDistance(liveDirections.distance_m)}</p>
+                    <p>{VEHICLE_LABEL[liveLeg?.vehicle] || 'Xe máy'}</p>
+                    <p>{formatRouteDistance(liveDirections.distance_m)}</p>
                     <p>{Math.max(1, Math.ceil(liveDirections.duration_s / 60))} phút</p>
                   </div>
                 </div>
@@ -1949,23 +1980,31 @@ function MotorcycleDriverApp() {
                   origin={liveOrigin}
                   destination={liveTarget}
                   originType="driver"
+                  originVehicle={liveLeg?.vehicle || 'motorbike'}
                   destinationType={liveLeg?.type || 'dropoff'}
-                  destinationTitle={liveLeg ? `${liveLeg.label}: ${liveTargetAddress}` : 'Điểm đến'}
+                  destinationTitle={liveLeg ? `${liveLeg.target.priority ? `${liveLeg.target.priority}. ` : ''}${liveLeg.label}: ${liveTargetAddress}` : 'Điểm đến'}
+                  destinationLabel={liveLeg?.target.priority}
+                  destinationPulse={Boolean(liveLeg)}
                   markers={[
                     ...(liveTarget !== liveWarehouse
                       ? [{ id: 'kho-tong', position: [khoTong.lat, khoTong.lng], type: 'warehouse', title: khoTong.address }]
                       : []),
-                    ...routeStops
-                      .filter((stop) => stop.lat && stop.lng && `${stop.lat},${stop.lng}` !== liveTarget)
+                    // Các điểm ưu tiên tiếp theo, đánh số 2, 3… theo thứ tự cần đến.
+                    ...(liveLeg?.queue || [])
+                      .filter((item) => item !== liveLeg.target)
                       .slice(0, 20)
-                      .map((stop, index) => ({
-                        id: `live-stop-${stop.stop_ids?.[0] ?? index}`,
-                        position: [Number(stop.lat), Number(stop.lng)],
-                        type: 'location',
-                        title: stop.address || `Điểm dừng ${index + 1}`
+                      .map((item) => ({
+                        id: `live-stop-${item.key}`,
+                        position: [item.lat, item.lng],
+                        type: liveLeg.type,
+                        label: item.priority,
+                        title: `${item.priority}. ${item.address || 'Điểm dừng'} · ${VEHICLE_LABEL[item.vehicle] || 'Xe máy'}`,
+                        onClick: () => setNavStopKey(item.key)
                       }))
                   ]}
                   routeGeometry={liveDirections?.geometry}
+                  secondaryRouteGeometry={liveLaterDirections?.geometry}
+                  routePulse={Boolean(liveLeg)}
                   nationwide={nationwideMap}
                   zoom={16}
                   className="absolute inset-0 h-full w-full"
