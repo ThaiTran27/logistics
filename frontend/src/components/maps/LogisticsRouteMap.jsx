@@ -13,7 +13,8 @@ export default function LogisticsRouteMap({
   nationwide = false,
   className = 'h-full w-full',
   title = 'Bản đồ Logistics',
-  center
+  center,
+  routeGeometry = null
 }) {
   const originPosition = parseCoordinate(origin);
   const destinationPosition = parseCoordinate(destination);
@@ -49,6 +50,7 @@ export default function LogisticsRouteMap({
       className={className}
       markers={mapMarkers}
       route={route}
+      routeGeometry={routeGeometry}
       fitRoute={!nationwide}
       title={title}
     />
