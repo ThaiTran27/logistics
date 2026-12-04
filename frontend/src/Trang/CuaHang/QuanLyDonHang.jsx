@@ -91,7 +91,10 @@ export default function QuanLyDonHang() {
   const [vehicleSelectionMode, setVehicleSelectionMode] = useState('automatic');
   const [locationPickerType, setLocationPickerType] = useState(null);
 
-  const [shippingFee, setShippingFee] = useState(0);
+  const [shippingFee, setShippingFee] = useState(0); // ước tính tại trình duyệt (dự phòng khi chưa có báo giá)
+  // Báo giá từ server theo bảng giá hiện hành — đúng bằng giá sẽ lưu vào đơn.
+  const [baoGia, setBaoGia] = useState({ trangThai: 'idle', duLieu: null, loi: '' });
+  const [dangTaoDon, setDangTaoDon] = useState(false);
   const [chargeableWeight, setChargeableWeight] = useState(0); // Trọng lượng tính cước cuối cùng
   const [tabHienTai, setTabHienTai] = useState('taodon');
   const [bulkRows, setBulkRows] = useState([]);
@@ -747,6 +750,76 @@ export default function QuanLyDonHang() {
     requiresTruck,
   ]);
 
+  // Loại xe gửi lên server: tự động theo cân nặng thực tế + kích thước, hoặc theo lựa chọn của Shop.
+  const loaiXeGuiDi = vehicleSelectionMode === 'automatic'
+    ? determineVehicleType({
+      weight_kg: Number(form.weight_kg) || 0,
+      length: form.length,
+      width: form.width,
+      height: form.height,
+      distance_km: form.distance_km
+    })
+    : form.vehicle_type;
+  const coTheBaoGia = Boolean(form.shop_location_verified && form.receiver_location_verified
+    && Number(form.weight_kg) > 0 && Number(form.length) > 0 && Number(form.width) > 0 && Number(form.height) > 0);
+
+  useEffect(() => {
+    if (!coTheBaoGia) return undefined;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setBaoGia((current) => ({ ...current, trangThai: 'loading', loi: '' }));
+      try {
+        const res = await fetch(`${API_URL}/api/pricing/quote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            shop_lat: form.shop_lat,
+            shop_lng: form.shop_lng,
+            receiver_lat: form.receiver_lat,
+            receiver_lng: form.receiver_lng,
+            weight_kg: form.weight_kg,
+            length: form.length,
+            width: form.width,
+            height: form.height,
+            item_value: form.item_value || 0,
+            service_type: form.service_type,
+            is_fragile: form.is_fragile,
+            is_remote_area: form.is_remote_area,
+            vehicle_type: loaiXeGuiDi
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.message || 'Không lấy được báo giá.');
+        setBaoGia({ trangThai: 'ok', duLieu: data.data, loi: '' });
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+        setBaoGia({ trangThai: 'error', duLieu: null, loi: error.message || 'Không lấy được báo giá.' });
+      }
+    }, 400);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    coTheBaoGia,
+    form.shop_lat,
+    form.shop_lng,
+    form.receiver_lat,
+    form.receiver_lng,
+    form.weight_kg,
+    form.length,
+    form.width,
+    form.height,
+    form.item_value,
+    form.service_type,
+    form.is_fragile,
+    form.is_remote_area,
+    loaiXeGuiDi
+  ]);
+  const baoGiaHopLe = coTheBaoGia && baoGia.trangThai === 'ok' && baoGia.duLieu;
+  const cuocHienThi = baoGiaHopLe ? Number(baoGia.duLieu.shipping_fee) : shippingFee;
+
   const layCuocPhiChuan = (don) => {
     if (don?.shipping_fee !== undefined && don?.shipping_fee !== null && Number(don.shipping_fee) > 0) {
       return Number(don.shipping_fee);
@@ -842,6 +915,17 @@ export default function QuanLyDonHang() {
     if (!form.shop_location_verified || !form.receiver_location_verified) {
       return thongBao('Vui lòng chọn cả điểm lấy và điểm giao trên bản đồ trong 6 phường Gò Vấp.');
     }
+    if (dangTaoDon) return;
+    // datetime-local không có múi giờ: đổi sang ISO theo giờ máy người dùng để server (UTC) hiểu đúng.
+    let pickupAppointmentIso = null;
+    if (form.pickup_appointment_at) {
+      const appointment = new Date(form.pickup_appointment_at);
+      if (!Number.isFinite(appointment.getTime()) || appointment.getTime() <= Date.now()) {
+        return thongBao('Giờ hẹn lấy hàng phải là thời điểm trong tương lai.');
+      }
+      pickupAppointmentIso = appointment.toISOString();
+    }
+    setDangTaoDon(true);
     try {
       const res = await fetch(`${API_URL}/api/orders`, {
         method: 'POST',
@@ -859,8 +943,7 @@ export default function QuanLyDonHang() {
           destination_province: form.destination_province,
           cod_amount: form.cod_amount,
           customer_email: form.customer_email,
-          shipping_fee: shippingFee,
-          weight_kg: chargeableWeight,
+          weight_kg: form.weight_kg,
           length: form.length,
           width: form.width,
           height: form.height,
@@ -869,16 +952,10 @@ export default function QuanLyDonHang() {
           distance_km: form.distance_km,
           is_remote_area: form.is_remote_area,
           service_type: form.service_type,
-          pickup_appointment_at: form.pickup_appointment_at || null,
+          pickup_appointment_at: pickupAppointmentIso,
           is_fragile: form.is_fragile,
           fee_payer: form.fee_payer,
-          vehicle_type: vehicleSelectionMode === 'automatic' ? determineVehicleType({
-            weight_kg: chargeableWeight,
-            length: form.length,
-            width: form.width,
-            height: form.height,
-            distance_km: form.distance_km
-          }) : form.vehicle_type,
+          vehicle_type: loaiXeGuiDi,
           shop_id: shopId
         })
       });
@@ -886,7 +963,7 @@ export default function QuanLyDonHang() {
       
       if (data.success) {
         const trackingCode = data.tracking_code;
-        const confirmedFee = Number(data.shipping_fee ?? shippingFee);
+        const confirmedFee = Number(data.shipping_fee ?? cuocHienThi);
         setShippingFee(confirmedFee);
         const warningText = data.warnings?.length ? `\nCẢNH BÁO: ${data.warnings.join(' ')}` : '';
         thongBao(`Tạo đơn thành công! Mã vận đơn: ${trackingCode} | Cước phí: ${confirmedFee.toLocaleString()} đ${warningText}`);
@@ -904,6 +981,8 @@ export default function QuanLyDonHang() {
       }
     } catch {
       thongBao("Lỗi kết nối máy chủ!");
+    } finally {
+      setDangTaoDon(false);
     }
   };
 
@@ -1831,57 +1910,54 @@ export default function QuanLyDonHang() {
                     </div>
                   </div>
 
-                  {/* Chi tiết phụ phí */}
+                  {/* Chi tiết cước theo bảng giá hiện hành (server) */}
                   <div className="space-y-4 text-sm font-medium text-slate-600 mb-6">
-                    <div className="flex justify-between pb-2 border-b border-slate-50">
-                      <span>Cước cơ sở ({form.service_type}):</span>
-                      <span className="font-bold text-slate-800">
-                        {(form.service_type === 'express' ? 45000 : form.service_type === 'standard' ? 28000 : 18000).toLocaleString()} đ
-                      </span>
-                    </div>
-                    <div className="flex justify-between pb-2 border-b border-slate-50">
-                      <span>Phụ phí vượt cân:</span>
-                      <span className="font-bold text-slate-800">
-                        {(chargeableWeight > 2 ? Math.ceil((chargeableWeight - 2) / 0.5) * 4500 : 0).toLocaleString()} đ
-                      </span>
-                    </div>
-                    <div className="flex justify-between pb-2 border-b border-slate-50">
-                      <span>Phụ phí khoảng cách:</span>
-                      <span className="font-bold text-slate-800">
-                        {(form.distance_km > 5 ? (form.distance_km - 5) * 1700 : 0).toLocaleString()} đ
-                      </span>
-                    </div>
-                    <div className="flex justify-between pb-2 border-b border-slate-50">
-                      <span>Phí bảo hiểm:</span>
-                      <span className="font-bold text-slate-800">
-                        {(form.item_value > 1000000 ? form.item_value * 0.005 : 0).toLocaleString()} đ
-                      </span>
-                    </div>
+                    {baoGiaHopLe ? (
+                      <>
+                        <div className="flex justify-between pb-2 border-b border-slate-50">
+                          <span>Khu vực giao:</span>
+                          <span className="font-bold text-slate-800">{baoGia.duLieu.ward}</span>
+                        </div>
+                        <div className="flex justify-between pb-2 border-b border-slate-50">
+                          <span>Quãng đường:</span>
+                          <span className="font-bold text-slate-800">{Number(baoGia.duLieu.distance_km).toLocaleString('vi-VN')} km</span>
+                        </div>
+                        <div className="flex justify-between pb-2 border-b border-slate-50">
+                          <span>Phương tiện:</span>
+                          <span className="font-bold text-slate-800">{{ motorbike: 'Xe máy', van: 'Xe van', truck: 'Xe tải' }[baoGia.duLieu.vehicle_type] || baoGia.duLieu.vehicle_type}</span>
+                        </div>
+                        <div className="flex justify-between pb-2 border-b border-slate-50">
+                          <span>Phí bảo hiểm (trừ vào COD):</span>
+                          <span className="font-bold text-slate-800">{Number(baoGia.duLieu.insurance_fee).toLocaleString('vi-VN')} đ</span>
+                        </div>
+                      </>
+                    ) : (
+                      <p className={`rounded-xl p-3 text-xs font-semibold ${baoGia.trangThai === 'error' && coTheBaoGia ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-slate-500'}`} role={baoGia.trangThai === 'error' && coTheBaoGia ? 'alert' : undefined}>
+                        {!coTheBaoGia
+                          ? 'Chọn điểm lấy, điểm giao trên bản đồ và nhập kích thước để xem cước theo bảng giá hiện hành.'
+                          : baoGia.trangThai === 'error'
+                            ? `${baoGia.loi} Đang hiển thị giá ước tính.`
+                            : 'Đang tính cước theo bảng giá hiện hành...'}
+                      </p>
+                    )}
                     <div className="flex justify-between pb-2 border-b border-slate-50">
                       <span>Phí dịch vụ:</span>
-                      <span className="font-bold text-slate-800">{Number(form.service_fee || 0).toLocaleString()} đ</span>
+                      <span className="font-bold text-slate-800">{Number(form.service_fee || 0).toLocaleString('vi-VN')} đ</span>
                     </div>
-                    {form.is_fragile && (
-                      <div className="flex justify-between pb-2 border-b border-slate-50">
-                        <span className="text-orange-600">Phí bọc hàng dễ vỡ:</span>
-                        <span className="font-bold text-orange-600">+ 12,000 đ</span>
-                      </div>
-                    )}
-                    {form.is_remote_area && (
-                      <div className="flex justify-between pb-2 border-b border-slate-50">
-                        <span>Phụ phí vùng xa:</span>
-                        <span className="font-bold text-slate-800">+ 22,000 đ</span>
-                      </div>
-                    )}
                   </div>
 
-                  <div className="pt-2 flex justify-between items-end mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100">
-                    <span className="font-black text-blue-800 text-sm mb-1">TỔNG CƯỚC:</span>
-                    <span className="font-black text-3xl text-blue-600 leading-none">{shippingFee.toLocaleString()} đ</span>
+                  <div className="pt-2 mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100">
+                    <div className="flex justify-between items-end">
+                      <span className="font-black text-blue-800 text-sm mb-1">TỔNG CƯỚC:</span>
+                      <span className="font-black text-3xl text-blue-600 leading-none">{cuocHienThi.toLocaleString('vi-VN')} đ</span>
+                    </div>
+                    <p className="mt-2 text-right text-[11px] font-semibold text-blue-700/80">
+                      {baoGiaHopLe ? 'Theo bảng giá hiện hành — đúng bằng cước khi tạo đơn' : 'Giá ước tính, cước chính thức được tính khi tạo đơn'}
+                    </p>
                   </div>
 
-                  <button form="form-tao-don" type="submit" className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-black py-4 rounded-xl shadow-lg shadow-blue-200 transition-all flex justify-center items-center gap-2 text-lg">
-                    Tạo Đơn Hàng
+                  <button form="form-tao-don" type="submit" disabled={dangTaoDon} className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-black py-4 rounded-xl shadow-lg shadow-blue-200 transition-all flex justify-center items-center gap-2 text-lg disabled:cursor-not-allowed disabled:opacity-60">
+                    {dangTaoDon ? 'Đang tạo đơn...' : 'Tạo Đơn Hàng'}
                   </button>
                 </div>
               </div>

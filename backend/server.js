@@ -312,6 +312,7 @@ const apiRolesForRequest = (req) => {
     return new Set(['shop', 'warehouse_manager', 'fleet_manager', 'accountant', 'director']);
   }
   if (route === '/api/orders' && method === 'POST') return new Set(['shop']);
+  if (route === '/api/pricing/quote' && method === 'POST') return new Set(['shop']);
   if (/^\/api\/orders\/\d+\/assign$/.test(route)) return new Set(['fleet_manager', 'director', 'warehouse_manager']);
   if (/^\/api\/orders\/shipper\/\d+$/.test(route)) return driverRoles;
   if (/^\/api\/orders\/\d+\/status$/.test(route)) return driverRoles;
@@ -2589,6 +2590,116 @@ app.get('/api/pricing/estimate', (req, res) => {
   );
 });
 
+// Tính cước theo bảng giá hiện hành (shipping_rates). Dùng chung cho tạo đơn và báo giá trước khi tạo,
+// để giá shop thấy trên form đúng bằng giá được lưu vào đơn.
+const tinhCuocDonHang = async (conn, {
+  serviceType, wardCode, weightKg, lengthCm, widthCm, heightCm, distanceKm, remoteArea, fragile, vehicleType
+}) => {
+  const pricingDates = await queryAsync(conn, 'SELECT CURDATE() AS pricing_date');
+  const pricingDate = pricingDates[0].pricing_date instanceof Date
+    ? pricingDates[0].pricing_date.toISOString().slice(0, 10)
+    : String(pricingDates[0].pricing_date).slice(0, 10);
+  const chargeableWeight = Math.max(
+    Number(weightKg),
+    Number(lengthCm) * Number(widthCm) * Number(heightCm) / 5000
+  );
+  const rateCandidates = await queryAsync(
+    conn,
+    `SELECT * FROM shipping_rates
+     WHERE service_type = ?
+       AND (area_code = ? OR area_code = 'GOVAP_ALL')
+       AND min_weight_kg <= ?
+       AND (max_weight_kg IS NULL OR max_weight_kg > ?)
+       AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?)
+     ORDER BY effective_from DESC, id DESC`,
+    [serviceType, wardCode, chargeableWeight, chargeableWeight, pricingDate, pricingDate]
+  );
+  const rate = selectEffectiveRate(rateCandidates, {
+    areaCode: wardCode,
+    serviceType,
+    weightKg: chargeableWeight,
+    effectiveDate: pricingDate
+  });
+  const fee = calculateShippingPrice(rate, {
+    weightKg,
+    lengthCm,
+    widthCm,
+    heightCm,
+    distanceKm,
+    remoteArea,
+    fragile,
+    vehicleType
+  });
+  return { fee, rate, snapshot: snapshotRate(rate), chargeableWeight, pricingDate };
+};
+
+// Xe tải bắt buộc khi hàng > 100 kg hoặc thể tích > 1 m³; còn lại theo lựa chọn (mặc định xe máy).
+const chonPhuongTienDonHang = ({ weightKg, lengthCm, widthCm, heightCm, vehicleType }) => {
+  const requiresTruck = Number(weightKg) > 100
+    || Number(lengthCm) * Number(widthCm) * Number(heightCm) > 1000000;
+  if (requiresTruck) return 'truck';
+  return ['motorbike', 'van', 'truck'].includes(vehicleType) ? vehicleType : 'motorbike';
+};
+
+app.post('/api/pricing/quote', async (req, res) => {
+  const body = req.body || {};
+  const serviceType = String(body.service_type || '');
+  const numbers = ['shop_lat', 'shop_lng', 'receiver_lat', 'receiver_lng', 'weight_kg', 'length', 'width', 'height']
+    .map((field) => Number(body[field]));
+  const [shopLat, shopLng, receiverLat, receiverLng, weightKg, lengthCm, widthCm, heightCm] = numbers;
+  if (!['economy', 'standard', 'express'].includes(serviceType)
+    || numbers.some((value) => !Number.isFinite(value))
+    || weightKg <= 0 || lengthCm <= 0 || widthCm <= 0 || heightCm <= 0) {
+    return res.status(400).json({ success: false, message: 'Thông tin báo giá chưa đủ hoặc không hợp lệ.' });
+  }
+  if (!isWithinGovapServiceArea(shopLat, shopLng) || !isWithinGovapServiceArea(receiverLat, receiverLng)) {
+    return res.status(400).json({ success: false, message: 'Điểm lấy và điểm giao phải nằm trong 6 phường thuộc Gò Vấp.' });
+  }
+  const ward = findGovapWard(receiverLat, receiverLng);
+  if (!ward) {
+    return res.status(400).json({ success: false, message: 'Không xác định được phường giao hàng để áp dụng bảng giá.' });
+  }
+  const vehicleType = chonPhuongTienDonHang({ weightKg, lengthCm, widthCm, heightCm, vehicleType: body.vehicle_type });
+  const distanceKm = calculateDistanceKm(shopLat, shopLng, receiverLat, receiverLng);
+  let itemValueVnd;
+  try {
+    itemValueVnd = parseMoney(body.item_value ?? 0);
+  } catch (error) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+  try {
+    const quote = await tinhCuocDonHang(db, {
+      serviceType,
+      wardCode: ward.properties.codeName,
+      weightKg,
+      lengthCm,
+      widthCm,
+      heightCm,
+      distanceKm,
+      remoteArea: Boolean(body.is_remote_area),
+      fragile: body.is_fragile === true || body.is_fragile === 'true',
+      vehicleType
+    });
+    res.json({
+      success: true,
+      data: {
+        shipping_fee: quote.fee.toString(),
+        insurance_fee: itemValueVnd > 1000000n ? calculatePercentage(itemValueVnd, '0.5').toString() : '0',
+        chargeable_weight_kg: Number(quote.chargeableWeight.toFixed(2)),
+        distance_km: Number(Number(distanceKm).toFixed(2)),
+        vehicle_type: vehicleType,
+        shipping_rate_id: quote.rate.id,
+        pricing_date: quote.pricingDate,
+        ward: ward.properties.name || ward.properties.codeName
+      }
+    });
+  } catch (error) {
+    if (error.statusCode === 409) return res.status(409).json({ success: false, message: error.message });
+    console.error('Không thể báo giá đơn hàng:', error);
+    res.status(500).json({ success: false, message: 'Không thể tính cước theo bảng giá hiện hành.' });
+  }
+});
+
 const createOrder = (req, res) => {
   const {
     tracking_code,
@@ -2656,11 +2767,9 @@ const createOrder = (req, res) => {
   const normalizedReceiverLng = receiver_lng === undefined || receiver_lng === null || receiver_lng === '' ? null : Number(receiver_lng);
   const normalizedShopLat = Number(shop_lat) || 10.8231;
   const normalizedShopLng = Number(shop_lng) || 106.6881;
-  const requiresTruck = Number(weight_kg) > 100
-    || Number(length) * Number(width) * Number(height) > 1000000;
-  const normalizedVehicle = requiresTruck
-    ? 'truck'
-    : ['motorbike', 'van', 'truck'].includes(vehicle_type) ? vehicle_type : 'motorbike';
+  const normalizedVehicle = chonPhuongTienDonHang({
+    weightKg: weight_kg, lengthCm: length, widthCm: width, heightCm: height, vehicleType: vehicle_type
+  });
   const normalizedFeePayer = fee_payer === undefined ? 'sender' : fee_payer;
   const normalizedServiceFee = serviceFeeVnd.toString();
   const insuranceFee = itemValueVnd > 1000000n
@@ -2681,6 +2790,11 @@ const createOrder = (req, res) => {
   }
   if (!/^0\d{9,10}$/.test(normalizedReceiverPhone)) {
     return res.status(400).json({ success: false, message: 'Số điện thoại người nhận phải có 10-11 chữ số và bắt đầu bằng 0.' });
+  }
+  const normalizedCustomerEmail = String(customer_email || '').trim();
+  if (normalizedCustomerEmail
+    && (normalizedCustomerEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedCustomerEmail))) {
+    return res.status(400).json({ success: false, message: 'Email người nhận không hợp lệ.' });
   }
   if (normalizedReceiverName.length > 255 || normalizedReceiverPhone.length > 50
     || normalizedShopAddress.length > 1000 || normalizedReceiverAddress.length > 1000) {
@@ -2737,32 +2851,13 @@ const createOrder = (req, res) => {
   `;
   withTransaction(transactionPool, async (conn) => {
     const centralWarehouseId = await getCentralWarehouseId(conn, true);
-    const pricingDates = await queryAsync(conn, 'SELECT CURDATE() AS pricing_date');
-    const pricingDate = pricingDates[0].pricing_date instanceof Date
-      ? pricingDates[0].pricing_date.toISOString().slice(0, 10)
-      : String(pricingDates[0].pricing_date).slice(0, 10);
-    const chargeableWeight = Math.max(
-      Number(weight_kg),
-      Number(length) * Number(width) * Number(height) / 5000
-    );
-    const rateCandidates = await queryAsync(
-      conn,
-      `SELECT * FROM shipping_rates
-       WHERE service_type = ?
-         AND (area_code = ? OR area_code = 'GOVAP_ALL')
-         AND min_weight_kg <= ?
-         AND (max_weight_kg IS NULL OR max_weight_kg > ?)
-         AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?)
-       ORDER BY effective_from DESC, id DESC`,
-      [service_type, destinationWard.properties.codeName, chargeableWeight, chargeableWeight, pricingDate, pricingDate]
-    );
-    const effectiveRate = selectEffectiveRate(rateCandidates, {
-      areaCode: destinationWard.properties.codeName,
+    const {
+      fee: effectiveShippingFee,
+      rate: effectiveRate,
+      snapshot: effectiveRateSnapshot
+    } = await tinhCuocDonHang(conn, {
       serviceType: service_type,
-      weightKg: chargeableWeight,
-      effectiveDate: pricingDate
-    });
-    const effectiveShippingFee = calculateShippingPrice(effectiveRate, {
+      wardCode: destinationWard.properties.codeName,
       weightKg: weight_kg,
       lengthCm: length,
       widthCm: width,
@@ -2772,7 +2867,6 @@ const createOrder = (req, res) => {
       fragile: is_fragile,
       vehicleType: normalizedVehicle
     });
-    const effectiveRateSnapshot = snapshotRate(effectiveRate);
     const blacklistEntries = await queryAsync(
       conn,
       `SELECT entry_type FROM order_blacklist
@@ -2792,7 +2886,7 @@ const createOrder = (req, res) => {
     normalizedReceiverAddress,
     normalizedReceiverLat,
     normalizedReceiverLng,
-    customer_email || null,
+    normalizedCustomerEmail || null,
     codAmountVnd.toString(),
     effectiveShippingFee.toString(),
     normalizedFeePayer,
@@ -2840,7 +2934,7 @@ const createOrder = (req, res) => {
     };
   }).then((result) => {
     notifyUser(shop_id, result.insertId, 'Đã tiếp nhận vận đơn', `Đơn ${finalTrackingCode} đã được gửi đến Điều phối.`);
-    notifyCustomerByEmail(customer_email, result.insertId, 'Đơn hàng đang được xử lý', `Shop đã tạo đơn ${finalTrackingCode} để giao đến bạn.`);
+    notifyCustomerByEmail(normalizedCustomerEmail, result.insertId, 'Đơn hàng đang được xử lý', `Shop đã tạo đơn ${finalTrackingCode} để giao đến bạn.`);
     io.emit('order_status_changed', { order_id: Number(result.insertId), status: 'pending' });
     res.json({
       success: true,
