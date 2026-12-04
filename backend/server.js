@@ -65,6 +65,7 @@ const {
   groupStops,
   measureOrderedRoute
 } = require('./services/routeOptimizer');
+const { createAutoDispatchRunner } = require('./services/autoDispatchRunner');
 const { getDriverRouteScope, getRouteApiRoles } = require('./services/routeAuthorization');
 const {
   createLoginLockout,
@@ -268,7 +269,7 @@ const apiRolesForRequest = (req) => {
     return new Set(['fleet_manager', 'director']);
   }
   if (route === '/api/dispatcher/driver-profiles' || /^\/api\/dispatcher\/driver-profiles\/\d+$/.test(route)
-    || route === '/api/dispatcher/auto-dispatch/preview') return new Set(['fleet_manager', 'director']);
+    || route === '/api/dispatcher/auto-dispatch') return new Set(['fleet_manager', 'director']);
   if (route === '/api/dispatcher/incidents') {
     return new Set(['fleet_manager', 'director', 'accountant', 'warehouse_manager']);
   }
@@ -4860,7 +4861,7 @@ app.post('/api/dispatcher/route-stops/optimize', (req, res) => {
 
 
 
-app.put('/api/orders/:id/assign', (req, res) => {
+function xuLyPhanCong(req, res) {
   const { shipper_id, task_type } = req.body;
   const orderId = Number(req.params.id);
   const shipperId = Number(shipper_id);
@@ -4939,7 +4940,7 @@ app.put('/api/orders/:id/assign', (req, res) => {
             orderId,
             toStatus: task.next,
             actor: { id: Number(req.authUser.id), role: req.authRole },
-            note: `Điều phối phân công tài xế ${task.label}`,
+            note: req.autoNote || `Điều phối phân công tài xế ${task.label}`,
             updates
           });
         }).then(() => {
@@ -5068,6 +5069,55 @@ app.put('/api/orders/:id/assign', (req, res) => {
       }
       validateCapacityAndAssign();
     });
+  });
+}
+
+app.put('/api/orders/:id/assign', xuLyPhanCong);
+
+// Tự động điều phối gọi lại đúng luồng phân công ở trên để dùng chung mọi kiểm tra.
+function phanCongNoiBo({ orderId, shipperId, taskType, actor, note }) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ success: false, message: 'Phân công quá thời gian chờ.' }), 30000);
+    const res = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { clearTimeout(timer); resolve(payload); return this; }
+    };
+    xuLyPhanCong({
+      params: { id: orderId },
+      body: { shipper_id: shipperId, task_type: taskType },
+      authUser: { id: actor.id, role: actor.role },
+      authRole: actor.role,
+      autoNote: note.slice(0, 250),
+      ip: '127.0.0.1'
+    }, res);
+  });
+}
+
+const autoDispatch = createAutoDispatchRunner({
+  query: (sql, params) => queryAsync(db, sql, params),
+  assign: phanCongNoiBo,
+  warehouse: CENTRAL_WAREHOUSE
+});
+
+const traLoiTuDongDieuPhoi = async (res, action) => {
+  try {
+    await action();
+    res.json({ success: true, data: await autoDispatch.snapshot() });
+  } catch (error) {
+    console.error('Lỗi tự động điều phối:', error);
+    res.status(500).json({ success: false, message: 'Không thực hiện được tự động điều phối.' });
+  }
+};
+
+app.get('/api/dispatcher/auto-dispatch', (req, res) => traLoiTuDongDieuPhoi(res, async () => {}));
+app.put('/api/dispatcher/auto-dispatch', (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') {
+    return res.status(400).json({ success: false, message: 'Thiếu trạng thái bật/tắt.' });
+  }
+  return traLoiTuDongDieuPhoi(res, async () => {
+    await autoDispatch.setEnabled(req.body.enabled);
+    if (req.body.enabled) await autoDispatch.run();
   });
 });
 
@@ -9169,4 +9219,12 @@ app.put('/api/admin/reports/:id/status', (req, res) => {
 const PORT = positiveInteger(process.env.PORT, 5000);
 server.listen(PORT, () => {
   console.log(`🚀 Backend Server & WebSocket đang chạy tại http://localhost:${PORT}`);
+  let loiTruoc = '';
+  setInterval(() => {
+    autoDispatch.run().then(() => { loiTruoc = ''; }).catch((error) => {
+      // Chỉ ghi log khi lỗi đổi nội dung để không lặp mỗi 30 giây.
+      if (error.message !== loiTruoc) console.error('Lỗi tự động điều phối:', error.message);
+      loiTruoc = error.message;
+    });
+  }, positiveInteger(process.env.AUTO_DISPATCH_INTERVAL_MS, 30000)).unref();
 });
