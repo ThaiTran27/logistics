@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AttributionControl, Map } from 'maplibre-gl';
+import { AttributionControl, Map, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import MapCustomMarkers from './MapCustomMarkers.jsx';
 import MapFloatingControls from './MapFloatingControls.jsx';
@@ -43,6 +44,11 @@ const SATELLITE_STYLE = {
   },
   layers: [{ id: 'satellite-imagery', type: 'raster', source: 'satellite' }]
 };
+// MapLibre 6 tự đoán worker ở "./maplibre-gl-worker.mjs" cạnh bundle, nhưng Vite không xuất file đó
+// (trên Vercel đường dẫn này trả về index.html). Thiếu worker thì nguồn GeoJSON — đường chỉ dẫn —
+// không bao giờ được vẽ. Chỉ định rõ URL worker do Vite xuất ra.
+setWorkerUrl(maplibreWorkerUrl);
+
 const ROUTE_SOURCE_ID = 'logistics-route';
 const ROUTE_LAYER_ID = 'logistics-route-line';
 const ROUTE_CASING_LAYER_ID = 'logistics-route-casing';
