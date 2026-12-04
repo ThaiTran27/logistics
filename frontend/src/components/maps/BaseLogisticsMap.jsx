@@ -45,6 +45,7 @@ const SATELLITE_STYLE = {
 };
 const ROUTE_SOURCE_ID = 'logistics-route';
 const ROUTE_LAYER_ID = 'logistics-route-line';
+const ROUTE_CASING_LAYER_ID = 'logistics-route-casing';
 
 function getRouteBounds(routePositions) {
   const coordinates = routePositions.map(([latitude, longitude]) => [longitude, latitude]);
@@ -211,6 +212,7 @@ export default function BaseLogisticsMap({
       if (!mapInstance.isStyleLoaded()) return;
       if (linePositions.length < 2) {
         if (mapInstance.getLayer(ROUTE_LAYER_ID)) mapInstance.removeLayer(ROUTE_LAYER_ID);
+        if (mapInstance.getLayer(ROUTE_CASING_LAYER_ID)) mapInstance.removeLayer(ROUTE_CASING_LAYER_ID);
         if (mapInstance.getSource(ROUTE_SOURCE_ID)) mapInstance.removeSource(ROUTE_SOURCE_ID);
         return;
       }
@@ -224,15 +226,27 @@ export default function BaseLogisticsMap({
           type: 'geojson',
           data: feature
         });
+        // Viền trắng bên dưới + đường xanh đậm phía trên, giống app gọi xe.
+        mapInstance.addLayer({
+          id: ROUTE_CASING_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 12],
+            'line-opacity': 0.95
+          }
+        });
         mapInstance.addLayer({
           id: ROUTE_LAYER_ID,
           type: 'line',
           source: ROUTE_SOURCE_ID,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
-            'line-color': '#2563eb',
-            'line-width': 5,
-            'line-opacity': 0.82
+            'line-color': '#1a73e8',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8],
+            'line-opacity': 1
           }
         });
       }
