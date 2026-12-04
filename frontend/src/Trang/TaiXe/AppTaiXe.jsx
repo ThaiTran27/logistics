@@ -1684,7 +1684,7 @@ function MotorcycleDriverApp() {
                 {directions && <p className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
                   Lộ trình theo đường: {formatRouteDistance(directions.distance_m)} · khoảng {Math.ceil(directions.duration_s / 60)} phút
                 </p>}
-                {directionsError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{directionsError} Bản đồ đang hiển thị đường nối thẳng (nét đứt).</p>}
+                {directionsError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{directionsError} Bản đồ đang hiển thị đường nối thẳng tạm thời.</p>}
                 {directions?.steps?.length > 0 && (
                   <ol className="max-h-48 space-y-2 overflow-y-auto rounded-xl bg-white p-3">
                     {directions.steps.map((step, index) => (
