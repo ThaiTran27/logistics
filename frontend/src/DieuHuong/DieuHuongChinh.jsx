@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import { API_URL, apiFetch as fetch } from '../utils/apiFetch.js';
 
 import PublicLayout from '../Layouts/PublicLayout';
@@ -24,7 +24,7 @@ import TrungTamHoTro from '../Trang/HoTro/TrungTamHoTro';
 import KhongTimThay from '../Trang/KhongTimThay.jsx';
 import { Link, useLocation } from 'react-router-dom';
 import { CalendarCheck } from 'lucide-react';
-import { normalizeRole } from '../utils/workspaceRoutes.js';
+import { getWorkspacePath, normalizeRole } from '../utils/workspaceRoutes.js';
 
 import BaoVeTuyenDuong from './BaoVeTuyenDuong';
 import RouteErrorBoundary from './RouteErrorBoundary';
@@ -280,6 +280,11 @@ function TimKiemBuuCuc() {
 export default function DieuHuongChinh() {
   const location = useLocation();
   const userRole = localStorage.getItem('role') || localStorage.getItem('user_role');
+  // Mở từ biểu tượng app đã cài (start_url có ?app=1) thì vào thẳng màn làm việc.
+  if (location.pathname === '/' && userRole && new URLSearchParams(location.search).has('app')
+    && getWorkspacePath(userRole) !== '/') {
+    return <Navigate to={getWorkspacePath(userRole)} replace />;
+  }
   const isPublicCustomerPage = location.pathname === '/'
     || ['/dich-vu', '/bang-gia', '/tin-tuc', '/tuyen-dung', '/uoc-tinh-cuoc', '/tim-buu-cuc'].includes(location.pathname)
     || location.pathname.startsWith('/tin-tuc/');
@@ -368,10 +373,10 @@ export default function DieuHuongChinh() {
       <Link
         to="/cham-cong"
         title="Mở chấm công ca làm việc"
-        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)+12px)] right-5 z-40 flex items-center gap-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 px-4 py-3 text-xs sm:text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition-all"
+        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)+12px)] right-3 z-40 flex items-center gap-2.5 rounded-full sm:right-5 sm:rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 p-3 sm:px-4 text-xs sm:text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition-all"
       >
         <CalendarCheck size={18} />
-        <span>Chấm công</span>
+        <span className="sr-only sm:not-sr-only">Chấm công</span>
       </Link>
     )}
     </>

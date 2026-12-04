@@ -22,7 +22,7 @@ function App() {
       <DieuHuongChinh />
       <HopThoaiHost />
       {!hasPublicHeader && (
-        <ThemeToggle className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-36 z-40" />
+        <ThemeToggle className="fixed bottom-[calc(8.5rem+env(safe-area-inset-bottom))] right-3 z-40 opacity-80 hover:opacity-100 sm:right-5" />
       )}
     </ThemeProvider>
   );

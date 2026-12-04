@@ -272,7 +272,7 @@ export default function ChamCong() {
           </section>
         )}
 
-        <section className={`mt-6 grid gap-6 ${isHrViewer ? '' : 'md:grid-cols-[1fr_1.3fr]'}`}>
+        <section className={`mt-6 grid gap-6 [&>*]:min-w-0 ${isHrViewer ? '' : 'md:grid-cols-[1fr_1.3fr]'}`}>
           {!isHrViewer && (
             <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft-sm">
               <div className="flex items-center justify-between mb-4">

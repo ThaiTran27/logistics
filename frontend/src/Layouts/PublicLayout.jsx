@@ -163,17 +163,17 @@ export default function PublicLayout() {
         </div>
 
         {/* Main Navigation Bar */}
-        <div className="py-3 px-4 sm:px-8 lg:px-12 flex justify-between items-center max-w-7xl mx-auto w-full">
+        <div className="py-3 px-3 gap-2 sm:px-8 lg:px-12 flex justify-between items-center max-w-7xl mx-auto w-full">
           {/* Logo */}
-          <NavLink to="/" className="flex items-center gap-3 group">
+          <NavLink to="/" className="flex min-w-0 items-center gap-2 sm:gap-3 group">
             <img
               src="/logo.png"
               alt="Smart Logistics"
-              className="h-11 w-11 rounded-2xl object-contain shadow-md shadow-blue-500/20 transition-transform group-hover:scale-105"
+              className="h-9 w-9 shrink-0 sm:h-11 sm:w-11 rounded-2xl object-contain shadow-md shadow-blue-500/20 transition-transform group-hover:scale-105"
             />
             <div className="flex flex-col">
               <div className="flex items-center gap-1.5">
-                <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-none">Smart<span className="text-blue-600">Logistics</span></span>
+                <span className="text-[15px] sm:text-2xl font-black tracking-tight text-slate-900 leading-none">Smart<span className="text-blue-600">Logistics</span></span>
                 <span className="hidden sm:inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">ERP</span>
               </div>
               <p className="hidden lg:block text-[10px] font-bold text-slate-400 tracking-wider uppercase mt-1">Hệ thống Vận hành Thông minh</p>
@@ -199,7 +199,7 @@ export default function PublicLayout() {
           </nav>
 
           {/* User action controls */}
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <ThemeToggle className="h-10 w-10 rounded-xl shadow-none" />
             {role ? (
               <div className="flex items-center gap-2">
@@ -232,7 +232,7 @@ export default function PublicLayout() {
                 </NavLink>
                 <NavLink
                   to="/dang-nhap"
-                  className="whitespace-nowrap text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/25 active:scale-95 transition-all px-4 py-2.5 rounded-xl flex items-center gap-2"
+                  className="whitespace-nowrap text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/25 active:scale-95 transition-all px-3 py-2.5 sm:px-4 rounded-xl flex items-center gap-1.5 sm:gap-2"
                 >
                   <User size={16} /> Đăng nhập
                 </NavLink>

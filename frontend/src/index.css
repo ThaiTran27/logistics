@@ -377,3 +377,11 @@ button, a, input, select, textarea {
 		overflow: hidden;
 	}
 }
+/* Điện thoại: ô nhập nhỏ hơn 16px làm iOS tự phóng to trang khi chạm vào. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input:is(.text-xs, .text-sm),
+  select:is(.text-xs, .text-sm),
+  textarea:is(.text-xs, .text-sm) {
+    font-size: 16px;
+  }
+}
