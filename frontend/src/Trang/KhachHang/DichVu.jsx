@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CheckCircle, Truck, PackageCheck, MapPinned, ShieldCheck,
-  ArrowRight, X, Sparkles, Clock, Calculator, ShieldAlert, Award
+  CheckCircle,
+  Truck,
+  PackageCheck,
+  MapPinned,
+  ShieldCheck,
+  ArrowRight,
+  X,
+  Sparkles
 } from 'lucide-react';
 
 const dichVu = [

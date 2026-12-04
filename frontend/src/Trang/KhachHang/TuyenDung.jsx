@@ -1,6 +1,6 @@
 import { apiFetch as fetch, API_URL } from '../../utils/apiFetch.js';
 import { useState } from 'react';
-import { X, Briefcase, MapPin, Clock, CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
+import { X, Briefcase, MapPin, CheckCircle2, ArrowRight } from 'lucide-react';
 
 const jobs = [
   {

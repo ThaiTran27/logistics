@@ -6,6 +6,7 @@ import { Truck, MapPin, Navigation, Search, CheckCircle, Clock, Map, FileText, S
 import { getOrderStatusLabel, isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import DispatcherRouteBoard from './DispatcherRouteBoard.jsx';
 import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
+import { thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
 const normalizeAreaText = (value) => String(value || '')
   .toLocaleLowerCase('vi')
@@ -135,7 +136,7 @@ export default function TrungTamDieuPhoi() {
   };
 
   const xoaXeTai = async (truckId) => {
-    if (!window.confirm('Xóa xe tải này khỏi đội xe?')) return;
+    if (!await xacNhan('Xóa xe tải này khỏi đội xe?')) return;
     setFleetBusy(true);
     setFleetError('');
     setFleetMessage('');
@@ -500,7 +501,7 @@ export default function TrungTamDieuPhoi() {
   const phanCongTaiXe = async (e) => {
     e.preventDefault();
     if (!taiXeDuocChon) {
-      alert("Vui lòng chọn một tài xế!");
+      thongBao("Vui lòng chọn một tài xế!");
       return;
     }
 
@@ -513,15 +514,15 @@ export default function TrungTamDieuPhoi() {
       const data = await res.json();
 
       if (data.success) {
-        alert("✅ Đã phân công tuyến đường tối ưu thành công!");
+        thongBao("✅ Đã phân công tuyến đường tối ưu thành công!");
         setModalMo(false);
         setTaiXeDuocChon('');
         taiDuLieu();
       } else {
-        alert("Thao tác thất bại: " + (data.message || "Lỗi không xác định từ Server"));
+        thongBao("Thao tác thất bại: " + (data.message || "Lỗi không xác định từ Server"));
       }
     } catch {
-      alert("Lỗi kết nối đến máy chủ! Vui lòng kiểm tra lại mạng.");
+      thongBao("Lỗi kết nối đến máy chủ! Vui lòng kiểm tra lại mạng.");
     }
   };
 
@@ -542,7 +543,7 @@ export default function TrungTamDieuPhoi() {
   const guiBaoCao = async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
-    if (!formBaoCao.title.trim() || !formBaoCao.content.trim()) return alert("Nhập đủ thông tin!");
+    if (!formBaoCao.title.trim() || !formBaoCao.content.trim()) return thongBao("Nhập đủ thông tin!");
     
     setDangGuiBaoCao(true);
     try {
@@ -559,20 +560,20 @@ export default function TrungTamDieuPhoi() {
       const data = await res.json();
       
       if (data.success) {
-        alert("✅ Đã gửi báo cáo lên Ban Giám Đốc!");
+        thongBao("✅ Đã gửi báo cáo lên Ban Giám Đốc!");
         setFormBaoCao({ title: '', content: '' });
         setFileBaoCao(null);
         form.reset();
-      } else alert("Lỗi: " + data.message);
+      } else thongBao("Lỗi: " + data.message);
     } catch {
-      alert("Lỗi kết nối!");
+      thongBao("Lỗi kết nối!");
     } finally {
       setDangGuiBaoCao(false);
     }
   };
 
-  const dangXuat = () => {
-    if (window.confirm("Đăng xuất khỏi hệ thống Điều phối?")) {
+  const dangXuat = async () => {
+    if (await xacNhan("Đăng xuất khỏi hệ thống Điều phối?")) {
       localStorage.clear();
       window.location.href = '/'; 
     }

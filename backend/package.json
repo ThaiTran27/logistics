@@ -13,7 +13,8 @@
     "orders:return-preview": "node --env-file-if-exists=.env scripts/normalize-legacy-returned-orders.js",
     "orders:return-normalize": "node --env-file-if-exists=.env scripts/normalize-legacy-returned-orders.js --apply",
     "seed:cskh-demo": "node --env-file-if-exists=.env scripts/seed-demo-customer-service.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint ."
   },
   "keywords": [],
   "author": "",
@@ -30,6 +31,8 @@
     "socket.io": "^4.8.3"
   },
   "devDependencies": {
+    "eslint": "^10.9.1",
+    "globals": "^17.11.0",
     "vitest": "^3.2.7"
   }
 }

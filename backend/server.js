@@ -87,7 +87,37 @@ const {
 } = require('./services/payRuleCalculator');
 
 const app = express();
-app.use(cors());
+// Kho tổng Gò Vấp: cấu hình qua biến môi trường, mặc định giữ toạ độ cũ.
+const envCoordinate = (value, fallback, limit) => {
+  const number = Number(value);
+  return value !== undefined && value !== '' && Number.isFinite(number) && Math.abs(number) <= limit ? number : fallback;
+};
+const CENTRAL_WAREHOUSE = Object.freeze({
+  lat: envCoordinate(process.env.CENTRAL_WAREHOUSE_LAT, 10.8231, 90),
+  lng: envCoordinate(process.env.CENTRAL_WAREHOUSE_LNG, 106.6881, 180),
+  label: 'Kho tổng Gò Vấp',
+  address: String(process.env.CENTRAL_WAREHOUSE_ADDRESS || '').trim() || 'Số 2 Nguyễn Văn Bảo, Gò Vấp, TP. Hồ Chí Minh'
+});
+
+// CORS dùng chung cho API và Socket.IO. Đặt FRONTEND_ORIGINS (phân tách bằng dấu phẩy, ví dụ
+// https://logistics-five-chi.vercel.app) để chỉ cho phép đúng domain frontend; nếu bỏ trống thì
+// chấp nhận *.vercel.app và localhost như trước để không làm hỏng môi trường đang chạy.
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  const allowedOrigins = String(process.env.FRONTEND_ORIGINS || process.env.FRONTEND_URL || '')
+    .split(',')
+    .map((value) => value.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (allowedOrigins.includes(origin)) return true;
+  if (/^http:\/\/localhost:(?:5173|4173|3000)$/.test(origin)) return true;
+  return !allowedOrigins.length && /^https:\/\/[^.]+\.vercel\.app$/.test(origin);
+};
+const corsOrigin = (origin, callback) => {
+  if (isAllowedOrigin(origin)) callback(null, true);
+  else callback(new Error('Origin không được phép'));
+};
+// Với API: origin không hợp lệ thì không gửi header CORS (trình duyệt tự chặn), thay vì trả lỗi 500.
+app.use(cors({ origin: (origin, callback) => callback(null, isAllowedOrigin(origin)) }));
 app.use(express.json());
 const demoModeEnabled = isDemoModeEnabled(process.env);
 const publicRateLimitWindowMs = positiveInteger(process.env.PUBLIC_API_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000);
@@ -718,17 +748,7 @@ function createSettlementPdf(summary, orders) {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: (origin, callback) => {
-      const allowedOrigins = String(process.env.FRONTEND_ORIGINS || process.env.FRONTEND_URL || '')
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean);
-      if (!origin || allowedOrigins.includes(origin) || /^(https:\/\/[^.]+\.vercel\.app|http:\/\/localhost:(?:5173|3000))$/.test(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error('Origin không được phép'));
-      }
-    },
+    origin: corsOrigin,
     methods: ['GET', 'POST']
   }
 });
@@ -781,12 +801,12 @@ io.on('connection', (socket) => {
        )
        LIMIT 1`,
       [authUser.id, latitude, longitude, payload.route_status || 'moving', orderId, authUser.id, authUser.id, authUser.id, authUser.id],
-      (err) => {
+      (err, result) => {
         if (err) {
           console.error('Lỗi lưu vị trí tài xế realtime:', err);
           return;
         }
-        if (!result.affectedRows) return;
+        if (!result?.affectedRows) return;
         const position = {
           ...payload,
           shipper_id: authUser.id,
@@ -3891,12 +3911,7 @@ app.get('/api/orders/track/:code', trackPublicRequest, (req, res) => {
     if (results.length === 0) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng!' });
 
     const order = results[0];
-    const warehouse = {
-      lat: 10.8231,
-      lng: 106.6881,
-      label: 'Kho tổng Gò Vấp',
-      address: 'Số 2 Nguyễn Văn Bảo, Gò Vấp, TP. Hồ Chí Minh'
-    };
+    const warehouse = { ...CENTRAL_WAREHOUSE };
     const pickup = { label: 'Điểm lấy hàng', address: 'Gò Vấp' };
     const delivery = { label: 'Điểm giao hàng', address: 'Gò Vấp' };
 
@@ -3998,12 +4013,7 @@ app.get('/api/orders/:id/route', (req, res) => {
       tracking_code: order.tracking_code,
       status: order.status,
       shipper_id: order.shipper_id,
-      warehouse: {
-        lat: Number(order.warehouse_lat),
-        lng: Number(order.warehouse_lng),
-        label: 'Kho tổng Gò Vấp',
-        address: 'Số 2 Nguyễn Văn Bảo, Gò Vấp, TP. Hồ Chí Minh'
-      },
+      warehouse: { ...CENTRAL_WAREHOUSE },
       pickup: {
         lat: Number(order.pickup_lat),
         lng: Number(order.pickup_lng),
@@ -4032,7 +4042,7 @@ app.get('/api/orders/:id/route', (req, res) => {
       } : null,
       route_status: order.route_status || 'assigned',
       route_points: [
-        { lat: Number(order.warehouse_lat), lng: Number(order.warehouse_lng), label: 'Kho tổng Gò Vấp' },
+        { lat: CENTRAL_WAREHOUSE.lat, lng: CENTRAL_WAREHOUSE.lng, label: CENTRAL_WAREHOUSE.label },
         { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: 'Điểm lấy hàng' },
         { lat: Number(order.delivery_lat), lng: Number(order.delivery_lng), label: 'Điểm giao hàng' }
       ]
@@ -4855,11 +4865,12 @@ app.put('/api/orders/:id/assign', (req, res) => {
           };
           const routeSql = `
             INSERT INTO driver_routes (order_id, shipper_id, warehouse_lat, warehouse_lng, pickup_lat, pickup_lng, delivery_lat, delivery_lng, route_status, mode)
-            SELECT ?, ?, 10.8231, 106.6881, COALESCE(shop_lat, 10.8231), COALESCE(shop_lng, 106.6881), COALESCE(receiver_lat, 10.8231), COALESCE(receiver_lng, 106.6881), ?, ?
+            SELECT ?, ?, ?, ?, COALESCE(shop_lat, ?), COALESCE(shop_lng, ?), COALESCE(receiver_lat, ?), COALESCE(receiver_lng, ?), ?, ?
             FROM orders WHERE id = ?
             ON DUPLICATE KEY UPDATE shipper_id = VALUES(shipper_id), route_status = VALUES(route_status), mode = VALUES(mode)
           `;
-          db.query(routeSql, [orderId, shipperId, task_type, task_type === 'pickup' ? 'pickup' : 'delivery', orderId], (routeErr) => {
+          const { lat: khoLat, lng: khoLng } = CENTRAL_WAREHOUSE;
+          db.query(routeSql, [orderId, shipperId, khoLat, khoLng, khoLat, khoLng, khoLat, khoLng, task_type, task_type === 'pickup' ? 'pickup' : 'delivery', orderId], (routeErr) => {
             if (routeErr) {
               console.error('Lỗi lưu route:', routeErr);
               notifyAssignment(routeErr.message);
@@ -7926,7 +7937,7 @@ app.put('/api/hr/staff/:id', (req, res) => {
   }
 
   const updates = [normalizedName, normalizedEmail, normalizedRole, normalizedStatus, warehouseId];
-  const sql = 'UPDATE users SET full_name = ?, email = ?, role = ?, status = ?, warehouse_id = ?';
+  let sql = 'UPDATE users SET full_name = ?, email = ?, role = ?, status = ?, warehouse_id = ?';
 
   const saveStaff = (passwordHash = null) => {
     if (passwordHash) {

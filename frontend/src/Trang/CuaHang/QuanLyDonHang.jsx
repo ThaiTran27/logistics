@@ -12,6 +12,7 @@ import {
   isWithinGovapServiceArea
 } from '../../utils/govapMap.js';
 import { OrderStatusBadge, getOrderStatusLabel } from '../../utils/orderStatus.jsx';
+import { thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 const BULK_ORDER_LIMIT = 500;
 const BULK_ORDER_HEADERS = [
   'shop_address', 'shop_province', 'shop_lat', 'shop_lng',
@@ -294,7 +295,7 @@ export default function QuanLyDonHang() {
   };
 
   const revokeShopApiKey = async (key) => {
-    if (!window.confirm(`Thu hồi API key "${key.name}"? Hệ thống đang tích hợp bằng key này sẽ không thể tạo đơn nữa.`)) return;
+    if (!await xacNhan(`Thu hồi API key "${key.name}"? Hệ thống đang tích hợp bằng key này sẽ không thể tạo đơn nữa.`)) return;
     setIntegrationBusy(true);
     setIntegrationError('');
     setIntegrationMessage('');
@@ -832,14 +833,14 @@ export default function QuanLyDonHang() {
   const taoDonMoi = async (e) => {
     e.preventDefault();
     if (shopProfileLoading) {
-      return alert('Đang tải hồ sơ Shop, vui lòng thử lại sau.');
+      return thongBao('Đang tải hồ sơ Shop, vui lòng thử lại sau.');
     }
     if (!shopProfile.shop_address || !isWithinGovapServiceArea(shopProfile.shop_lat, shopProfile.shop_lng)) {
       setTabHienTai('profile');
-      return alert('Vui lòng lưu thông tin và vị trí lấy hàng mặc định trong 6 phường Gò Vấp trước khi tạo đơn.');
+      return thongBao('Vui lòng lưu thông tin và vị trí lấy hàng mặc định trong 6 phường Gò Vấp trước khi tạo đơn.');
     }
     if (!form.shop_location_verified || !form.receiver_location_verified) {
-      return alert('Vui lòng chọn cả điểm lấy và điểm giao trên bản đồ trong 6 phường Gò Vấp.');
+      return thongBao('Vui lòng chọn cả điểm lấy và điểm giao trên bản đồ trong 6 phường Gò Vấp.');
     }
     try {
       const res = await fetch(`${API_URL}/api/orders`, {
@@ -888,7 +889,7 @@ export default function QuanLyDonHang() {
         const confirmedFee = Number(data.shipping_fee ?? shippingFee);
         setShippingFee(confirmedFee);
         const warningText = data.warnings?.length ? `\nCẢNH BÁO: ${data.warnings.join(' ')}` : '';
-        alert(`Tạo đơn thành công! Mã vận đơn: ${trackingCode} | Cước phí: ${confirmedFee.toLocaleString()} đ${warningText}`);
+        thongBao(`Tạo đơn thành công! Mã vận đơn: ${trackingCode} | Cước phí: ${confirmedFee.toLocaleString()} đ${warningText}`);
         setForm({ 
           shop_address: shopProfile.shop_address, shop_province: shopProfile.shop_province || 'TP. Hồ Chí Minh', shop_lat: Number(shopProfile.shop_lat), shop_lng: Number(shopProfile.shop_lng), shop_location_verified: true, receiver_name: '', receiver_phone: '', receiver_address: '', receiver_lat: null, receiver_lng: null, receiver_location_verified: false, destination_province: 'TP. Hồ Chí Minh', cod_amount: '',
           customer_email: '',
@@ -899,15 +900,15 @@ export default function QuanLyDonHang() {
         taiDuLieu();
         setTabHienTai('danhsach');
       } else {
-        alert("Lỗi: " + (data.message || 'Không thể tạo đơn hàng.'));
+        thongBao("Lỗi: " + (data.message || 'Không thể tạo đơn hàng.'));
       }
     } catch {
-      alert("Lỗi kết nối máy chủ!");
+      thongBao("Lỗi kết nối máy chủ!");
     }
   };
 
-  const dangXuat = () => {
-    if (window.confirm("Bạn có chắc chắn muốn đăng xuất?")) {
+  const dangXuat = async () => {
+    if (await xacNhan("Bạn có chắc chắn muốn đăng xuất?")) {
       localStorage.clear();
       window.location.href = '/'; 
     }
@@ -915,10 +916,6 @@ export default function QuanLyDonHang() {
 
   const xacNhanInPhieu = () => {
     window.print();
-  };
-
-  const hienThiTrangThai = (status) => {
-    return <OrderStatusBadge status={status} />;
   };
 
   const renderChiTietTienDo = (status) => {
@@ -2425,7 +2422,7 @@ export default function QuanLyDonHang() {
           }}
           onClose={() => setLocationPickerType(null)}
           onConfirm={confirmOrderLocation}
-          onOutside={() => window.alert('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
+          onOutside={() => thongBao('Vui lòng chọn vị trí trong 6 phường thuộc Gò Vấp.')}
         />
       )}
     </>

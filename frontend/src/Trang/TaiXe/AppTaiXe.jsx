@@ -10,6 +10,7 @@ import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import DriverOrderChat from '../../Layouts/DriverOrderChat.jsx';
 import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
 import useRoadDirections, { formatRouteDistance } from '../../components/maps/useRoadDirections.js';
+import { nhapLieu, thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
 const tinhTongTienCanThu = (order) => Number(order?.cod_amount || 0)
   + (order?.fee_payer === 'receiver' ? Number(order?.shipping_fee || 0) : 0);
@@ -70,6 +71,8 @@ const distanceBetween = (first, second) => {
     * Math.sin(deltaLongitude / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 };
+// Trạng thái đơn mà server chấp nhận lưu vị trí realtime (xem socket driver_update_location).
+const DON_NHAN_VI_TRI = ['picking', 'picked_up', 'transferring_to_central', 'transferring_to_destination', 'delivering'];
 const VEHICLE_RANK = { motorbike: 1, van: 2, truck: 3 };
 const VEHICLE_LABEL = { motorbike: 'Xe máy', van: 'Xe van', truck: 'Xe tải' };
 const KHO_TONG = { lat: 10.8231, lng: 106.6881, address: 'Kho tổng Gò Vấp - Số 2 Nguyễn Văn Bảo, Gò Vấp, TP. Hồ Chí Minh' };
@@ -390,6 +393,7 @@ function MotorcycleDriverApp() {
   const [draggedStopId, setDraggedStopId] = useState(null);
   const [gpsMapError, setGpsMapError] = useState('');
   const [nationwideMap, setNationwideMap] = useState(false);
+  const gpsWatchIdRef = useRef(null);
   // Điểm dừng tài xế chọn để chỉ đường trong app ("lat,lng"); null = điểm kế tiếp của lộ trình.
   const [navStopKey, setNavStopKey] = useState(null);
   
@@ -419,7 +423,7 @@ function MotorcycleDriverApp() {
     const video = cameraVideoRef.current;
     video.srcObject = cameraStream;
     video.play().catch(() => {
-      if (cameraTarget) alert('Không thể bật camera. Vui lòng kiểm tra quyền truy cập camera của trình duyệt.');
+      if (cameraTarget) thongBao('Không thể bật camera. Vui lòng kiểm tra quyền truy cập camera của trình duyệt.');
     });
     return () => {
       video.srcObject = null;
@@ -562,7 +566,9 @@ function MotorcycleDriverApp() {
 
   const batDauPhatToaDo = useCallback((orderId, trackingCode) => {
     if (!navigator.geolocation) return;
-    navigator.geolocation.watchPosition((position) => {
+    // Chỉ giữ một bộ theo dõi GPS: huỷ bộ cũ trước khi theo dõi đơn mới (tránh chồng nhiều watcher).
+    if (gpsWatchIdRef.current !== null) navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+    gpsWatchIdRef.current = navigator.geolocation.watchPosition((position) => {
       const lat = position.coords.latitude;
       const lng = position.coords.longitude;
       setViTriHienTai({ lat, lng });
@@ -577,6 +583,13 @@ function MotorcycleDriverApp() {
       });
     }, (error) => console.error('Lỗi GPS:', error), { enableHighAccuracy: true });
   }, [driverId]);
+
+  useEffect(() => () => {
+    if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+      gpsWatchIdRef.current = null;
+    }
+  }, []);
 
   const taiLoTrinh = useCallback(async () => {
     try {
@@ -631,7 +644,7 @@ function MotorcycleDriverApp() {
   }, [driverId, isPickupDriver, batDauPhatToaDo, taiLoTrinh]);
 
   const doiThuTuLoTrinh = useCallback(async (mode, stopIds) => {
-    const reason = window.prompt('Lý do đổi thứ tự điểm dừng:');
+    const reason = await nhapLieu('Lý do đổi thứ tự điểm dừng:', '', { placeholder: 'Ví dụ: khách hẹn lấy sớm' });
     if (!reason?.trim()) return;
     setRouteReorderBusy(true);
     try {
@@ -644,7 +657,7 @@ function MotorcycleDriverApp() {
       if (!response.ok || !result.success) throw new Error(result.message || 'Không lưu được thứ tự tuyến.');
       await taiLoTrinh();
     } catch (error) {
-      window.alert(error.message || 'Không lưu được thứ tự tuyến.');
+      thongBao(error.message || 'Không lưu được thứ tự tuyến.');
     } finally {
       setRouteReorderBusy(false);
       setDraggedStopId(null);
@@ -756,7 +769,7 @@ function MotorcycleDriverApp() {
     }
 
     const orderAssigned = (data) => {
-      alert(data.message);
+      thongBao(data.message);
       taiDuLieu(); 
     };
     const routeUpdated = () => taiLoTrinh().catch((error) => console.error('Không tải được tuyến mới:', error));
@@ -809,7 +822,7 @@ function MotorcycleDriverApp() {
       const routeResponse = await fetch(`/api/orders/${donCanQuet.id}/route`);
       const routeResult = await routeResponse.json();
       if (routeResult.success) setRouteInfo(routeResult.data);
-      alert(result.offline_queued
+      thongBao(result.offline_queued
         ? 'Đã lưu xác nhận lấy hàng trên thiết bị. Tự động đồng bộ khi mạng quay lại.'
         : 'Đã xác nhận đúng mã vận đơn. Vui lòng bàn giao kiện hàng cho Thủ kho quét nhập.');
       taiDuLieu();
@@ -937,7 +950,7 @@ function MotorcycleDriverApp() {
   }, [scanningTripBags, driverId, taiDuLieu]);
 
   const batDauGiaoHang = async (orderId, trackingCode) => {
-    if (!window.confirm('Bắt đầu đi giao đơn này?')) return;
+    if (!(await xacNhan('Bắt đầu đi giao đơn này?', { dongY: 'Bắt đầu giao' }))) return;
     try {
       const res = await fetch(`/api/orders/${orderId}/status`, {
         method: 'PUT',
@@ -950,20 +963,20 @@ function MotorcycleDriverApp() {
         const routeRes = await fetch(`/api/orders/${orderId}/route`);
         const routeData = await routeRes.json();
         if (routeData.success) setRouteInfo(routeData.data);
-        alert("🚀 Đã bật GPS đồng bộ lộ trình!");
+        thongBao("🚀 Đã bật GPS đồng bộ lộ trình!");
         taiDuLieu();
       } else {
-        alert(data.message || 'Không thể bắt đầu giao hàng.');
+        thongBao(data.message || 'Không thể bắt đầu giao hàng.');
       }
     } catch {
-      alert('Lỗi cập nhật!');
+      thongBao('Lỗi cập nhật!');
     }
   };
 
   const nopTienMat = async () => {
     if (viTien <= 0 || cashSubmitting) return;
     const today = new Date().toISOString().slice(0, 10);
-    const workDate = window.prompt('Ngày làm việc của các đơn COD cần nộp (YYYY-MM-DD):', today);
+    const workDate = await nhapLieu('Ngày làm việc của các đơn COD cần nộp:', today, { kieuNhap: 'date' });
     if (workDate === null) return;
     setCashSubmitting(true);
     try {
@@ -978,7 +991,7 @@ function MotorcycleDriverApp() {
       if (expected <= 0n || !expectedData.data.order_count) {
         throw new Error('Không có đơn COD tiền mặt chưa nộp trong ngày làm việc này.');
       }
-      const actualAmount = window.prompt(
+      const actualAmount = await nhapLieu(
         `Số tiền phải nộp ${expected.toLocaleString('vi-VN')} đ cho ${expectedData.data.order_count} đơn. Nhập số nguyên VND không dấu phân cách:`,
         expected.toString()
       );
@@ -990,12 +1003,12 @@ function MotorcycleDriverApp() {
       const actualValue = BigInt(normalizedActual);
       let varianceReason = '';
       if (actualValue !== expected) {
-        const reason = window.prompt('Nhập lý do chênh lệch tiền nộp (ít nhất 5 ký tự):', '');
+        const reason = await nhapLieu('Nhập lý do chênh lệch tiền nộp (ít nhất 5 ký tự):', '');
         if (reason === null) return;
         varianceReason = reason.trim();
         if (varianceReason.length < 5) throw new Error('Lý do chênh lệch cần tối thiểu 5 ký tự.');
       }
-      if (!window.confirm(`Gửi phiếu nộp ${actualValue.toLocaleString('vi-VN')} đ cho Kế toán xác nhận?`)) return;
+      if (!(await xacNhan(`Gửi phiếu nộp ${actualValue.toLocaleString('vi-VN')} đ cho Kế toán xác nhận?`, { dongY: 'Gửi phiếu' }))) return;
       const response = await fetch('/api/driver/cash-remittances', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1008,10 +1021,10 @@ function MotorcycleDriverApp() {
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể tạo phiếu nộp tiền.');
-      alert(`${data.message} Thực nộp: ${BigInt(data.data.actualAmount).toLocaleString('vi-VN')} đ; phải nộp: ${BigInt(data.data.expectedAmount).toLocaleString('vi-VN')} đ.`);
+      thongBao(`${data.message} Thực nộp: ${BigInt(data.data.actualAmount).toLocaleString('vi-VN')} đ; phải nộp: ${BigInt(data.data.expectedAmount).toLocaleString('vi-VN')} đ.`);
       await taiViTien();
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối khi nộp tiền.');
+      thongBao(error.message || 'Lỗi kết nối khi nộp tiền.');
     } finally {
       setCashSubmitting(false);
     }
@@ -1065,7 +1078,7 @@ function MotorcycleDriverApp() {
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể gửi báo cáo sự cố.');
-      alert(data.message);
+      thongBao(data.message);
       setShowSos(false);
       setSosDescription('');
       setSosOrderId('');
@@ -1075,7 +1088,7 @@ function MotorcycleDriverApp() {
         return '';
       });
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối khi gửi báo cáo.');
+      thongBao(error.message || 'Lỗi kết nối khi gửi báo cáo.');
     } finally {
       setSendingSos(false);
     }
@@ -1083,7 +1096,7 @@ function MotorcycleDriverApp() {
 
   const moCamera = async (target) => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      return alert('Thiết bị hoặc trình duyệt này không hỗ trợ camera trực tiếp. Hãy mở ứng dụng bằng HTTPS hoặc localhost.');
+      return thongBao('Thiết bị hoặc trình duyệt này không hỗ trợ camera trực tiếp. Hãy mở ứng dụng bằng HTTPS hoặc localhost.');
     }
     try {
       setCameraTarget(target);
@@ -1094,7 +1107,7 @@ function MotorcycleDriverApp() {
     } catch (error) {
       setCameraTarget(null);
       setCameraStream(null);
-      alert(error.name === 'NotAllowedError'
+      thongBao(error.name === 'NotAllowedError'
         ? 'Bạn chưa cấp quyền camera. Hãy cho phép camera trong cài đặt trình duyệt rồi thử lại.'
         : 'Không thể mở camera trên thiết bị này. Vui lòng kiểm tra camera và thử lại.');
     }
@@ -1108,13 +1121,13 @@ function MotorcycleDriverApp() {
   const chupAnhTrucTiep = async () => {
     const video = cameraVideoRef.current;
     if (!video?.videoWidth || !video.videoHeight || !cameraTarget) {
-      return alert('Camera chưa sẵn sàng. Vui lòng đợi một chút rồi chụp lại.');
+      return thongBao('Camera chưa sẵn sàng. Vui lòng đợi một chút rồi chụp lại.');
     }
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
-    if (!context) return alert('Không thể xử lý ảnh từ camera trên thiết bị này.');
+    if (!context) return thongBao('Không thể xử lý ảnh từ camera trên thiết bị này.');
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     try {
       const blob = await new Promise((resolve, reject) => {
@@ -1142,7 +1155,7 @@ function MotorcycleDriverApp() {
       }
       dongCamera();
     } catch (error) {
-      alert(error.message || 'Không thể chụp ảnh bằng camera.');
+      thongBao(error.message || 'Không thể chụp ảnh bằng camera.');
     }
   };
 
@@ -1344,7 +1357,7 @@ function MotorcycleDriverApp() {
           : 'Không thể cập nhật đơn hàng. Vui lòng thử lại.');
       }
 
-      alert(loai === 'completed' ? 'Đã xác nhận giao hàng thành công.' : (data.message || 'Đã ghi nhận báo cáo giao hàng.'));
+      thongBao(loai === 'completed' ? 'Đã xác nhận giao hàng thành công.' : (data.message || 'Đã ghi nhận báo cáo giao hàng.'));
       dongModal();
       await Promise.all([taiDuLieu(), taiViTien()]);
     } catch (error) {
@@ -1392,18 +1405,18 @@ function MotorcycleDriverApp() {
       });
       const data = await res.json();
       if (data.success) {
-        alert("✅ Đã gửi đơn xin nghỉ phép lên phòng Nhân sự chờ duyệt.");
+        thongBao("✅ Đã gửi đơn xin nghỉ phép lên phòng Nhân sự chờ duyệt.");
         setLyDoNghi('');
       }
     } catch {
-      alert("Lỗi kết nối mạng!");
+      thongBao("Lỗi kết nối mạng!");
     } finally {
       setDangGuiNghiPhep(false);
     }
   };
 
   const dangXuat = async () => {
-    if (window.confirm("Đăng xuất ca làm việc?")) {
+    if (await xacNhan('Đăng xuất ca làm việc?', { dongY: 'Đăng xuất', nguyHiem: true })) {
       try {
         await fetch('/api/driver/location', { method: 'DELETE' });
       } catch (error) {
@@ -2036,11 +2049,20 @@ function MotorcycleDriverApp() {
                           setGpsMapError('');
                           setViTriHienTai(location);
                           setNationwideMap(false);
-                          socket.emit('driver_update_location', {
-                            shipper_id: Number(driverId),
-                            lat: location.lat,
-                            lng: location.lng
-                          });
+                          // Server chỉ lưu vị trí gắn với một đơn tài xế đang chạy.
+                          const donGanViTri = liveLeg?.target?.orders?.[0]
+                            || donDangChay.find((order) => DON_NHAN_VI_TRI.includes(order.status));
+                          if (donGanViTri) {
+                            socket.emit('driver_update_location', {
+                              shipper_id: Number(driverId),
+                              order_id: Number(donGanViTri.id),
+                              tracking_code: donGanViTri.tracking_code,
+                              lat: location.lat,
+                              lng: location.lng,
+                              route_status: 'moving',
+                              timestamp: new Date()
+                            });
+                          }
                         },
                         (error) => setGpsMapError(error.code === 1
                           ? 'Bạn chưa cho phép truy cập vị trí.'

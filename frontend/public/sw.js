@@ -112,7 +112,7 @@ self.addEventListener('fetch', (event) => {
       if (requestBody?.status !== 'picked_up') return fetch(request);
       try {
         return await fetch(request.clone());
-      } catch (error) {
+      } catch {
         const id = request.headers.get('Idempotency-Key')
           || `${requestBody.user_id}-${statusUrl.pathname}-${requestBody.status}`;
         await saveOfflineAction({

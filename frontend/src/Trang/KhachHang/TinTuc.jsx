@@ -1,7 +1,7 @@
-import { apiFetch as fetch, resolveApiAssetUrl } from '../../utils/apiFetch.js';
+import { API_URL, apiFetch as fetch, resolveApiAssetUrl } from '../../utils/apiFetch.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Newspaper, Search, Calendar, ArrowRight, Sparkles, Filter } from 'lucide-react';
+import { Newspaper, Search, Calendar, ArrowRight } from 'lucide-react';
 import { normalizeRole } from '../../utils/workspaceRoutes.js';
 
 export default function TinTuc() {

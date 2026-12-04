@@ -1,6 +1,7 @@
 import { API_URL, apiFetch as fetch, resolveApiAssetUrl } from '../../utils/apiFetch.js';
 import { useEffect, useRef, useState } from 'react';
 import { FileText, ImageIcon, Newspaper, Sparkles, CheckCircle2, LogOut, Briefcase, LayoutGrid, PlusCircle } from 'lucide-react';
+import { xacNhan } from '../../utils/hopThoai.jsx';
 
 const initialForm = {
   title: '',
@@ -100,7 +101,7 @@ export default function QuanLyTinTuc() {
       } else {
         setMessage(data.message || 'Có lỗi khi lưu bài tin tức.');
       }
-    } catch (error) {
+    } catch {
       setMessage('Lỗi kết nối server.');
     } finally {
       setLoading(false);
@@ -123,7 +124,7 @@ export default function QuanLyTinTuc() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa bài viết này?')) return;
+    if (!await xacNhan('Bạn có chắc chắn muốn xóa bài viết này?')) return;
 
     try {
       const res = await fetch(`${API_URL}/api/news/${id}`, { method: 'DELETE' });
@@ -137,13 +138,13 @@ export default function QuanLyTinTuc() {
       } else {
         setMessage(data.message || 'Xóa bài viết thất bại.');
       }
-    } catch (error) {
+    } catch {
       setMessage('Lỗi khi xóa bài viết.');
     }
   };
 
-  const dangXuat = () => {
-    if (window.confirm('Bạn muốn đăng xuất khỏi phòng ban nội dung?')) {
+  const dangXuat = async () => {
+    if (await xacNhan('Bạn muốn đăng xuất khỏi phòng ban nội dung?')) {
       localStorage.clear();
       window.location.href = '/';
     }

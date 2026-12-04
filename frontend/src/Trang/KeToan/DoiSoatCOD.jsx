@@ -2,6 +2,7 @@ import { apiFetch as fetch, API_URL } from '../../utils/apiFetch.js';
 import { useState, useEffect } from 'react';
 import { Calculator, Wallet, Building2, Receipt, LogOut, Banknote, Search, ArrowRightLeft, History, Printer, X, ShieldCheck, AlertCircle, FileText } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { nhapLieu, thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
 export default function DoiSoatCOD() {
   const [congNoList, setCongNoList] = useState([]);
@@ -75,7 +76,7 @@ export default function DoiSoatCOD() {
 
   const chotKyLuong = async () => {
     if (!canLockPayroll || payrollBusy) return;
-    if (!window.confirm(`Chốt kỳ lương ${payrollMonth}? Sau khi chốt, dữ liệu chỉ được thay đổi qua điều chỉnh có audit.`)) return;
+    if (!await xacNhan(`Chốt kỳ lương ${payrollMonth}? Sau khi chốt, dữ liệu chỉ được thay đổi qua điều chỉnh có audit.`)) return;
     setPayrollBusy(true);
     setPayrollError('');
     setPayrollMessage('');
@@ -357,7 +358,7 @@ export default function DoiSoatCOD() {
   };
 
   const xuLyYeuCauPhuPhi = async (claim, status) => {
-    const enteredNote = window.prompt(status === 'rejected'
+    const enteredNote = await nhapLieu(status === 'rejected'
       ? 'Nhập lý do từ chối (ít nhất 5 ký tự):'
       : 'Ghi chú duyệt (không bắt buộc):');
     if (enteredNote === null) return;
@@ -366,7 +367,7 @@ export default function DoiSoatCOD() {
       setExpenseError('Lý do từ chối cần tối thiểu 5 ký tự.');
       return;
     }
-    if (status === 'approved' && !window.confirm(`Duyệt hoàn ${Number(claim.amount).toLocaleString()} đ cho ${claim.driver_name} và cộng vào bảng lương?`)) return;
+    if (status === 'approved' && !await xacNhan(`Duyệt hoàn ${Number(claim.amount).toLocaleString()} đ cho ${claim.driver_name} và cộng vào bảng lương?`)) return;
     setExpenseBusyId(claim.id);
     setExpenseError('');
     setExpenseMessage('');
@@ -392,7 +393,7 @@ export default function DoiSoatCOD() {
     const form = event.currentTarget;
     const formData = new FormData(form);
     const amount = Number(formData.get('amount'));
-    if (!window.confirm(`Xác nhận đã nhận thực tế ${amount.toLocaleString('vi-VN')} đ ký quỹ từ tài xế ${driver.full_name}?`)) return;
+    if (!await xacNhan(`Xác nhận đã nhận thực tế ${amount.toLocaleString('vi-VN')} đ ký quỹ từ tài xế ${driver.full_name}?`)) return;
     setWalletBusyDriverId(driver.driver_id);
     setWalletError('');
     setWalletMessage('');
@@ -457,10 +458,10 @@ export default function DoiSoatCOD() {
   };
 
   const xacNhanThanhToan = async (shopId, shopName, amount) => {
-    const paymentReference = window.prompt(`Nhập mã giao dịch chuyển khoản cho shop ${shopName} (có thể để trống):`, '');
+    const paymentReference = await nhapLieu(`Nhập mã giao dịch chuyển khoản cho shop ${shopName} (có thể để trống):`, '');
     if (paymentReference === null) return;
-    const xacNhan = window.confirm(`Xác nhận bạn đã chuyển khoản ${Number(amount).toLocaleString()} đ cho shop [${shopName}]?`);
-    if (!xacNhan) return;
+    const daXacNhan = await xacNhan(`Xác nhận bạn đã chuyển khoản ${Number(amount).toLocaleString()} đ cho shop [${shopName}]?`);
+    if (!daXacNhan) return;
 
     try {
       const res = await fetch(`${API_URL}/api/accountant/pay/${shopId}?month=${settlementMonth}`, {
@@ -471,18 +472,18 @@ export default function DoiSoatCOD() {
       const data = await res.json();
 
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể hoàn tất đối soát.');
-      alert(`✅ Đã đối soát thành công cho shop ${shopName}!`);
+      thongBao(`✅ Đã đối soát thành công cho shop ${shopName}!`);
       taiDuLieuCongNo();
       taiLichSuDoiSoat();
       await taiHoaDon(data.settlement_id);
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối đến hệ thống!');
+      thongBao(error.message || 'Lỗi kết nối đến hệ thống!');
     }
   };
 
   const xacNhanNopTienTaiXe = async (remittance) => {
     const difference = Number(remittance.variance_amount || 0);
-    if (!window.confirm(
+    if (!await xacNhan(
       `Xác nhận đã nhận ${Number(remittance.amount).toLocaleString()} đ tiền mặt từ Shipper ${remittance.driver_name}?\n` +
       `Ngày làm việc: ${remittance.work_date} · Phải nộp: ${Number(remittance.expected_amount).toLocaleString()} đ · Chênh lệch: ${difference.toLocaleString()} đ`
     )) return;
@@ -495,9 +496,9 @@ export default function DoiSoatCOD() {
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không xác nhận được phiếu nộp.');
       await taiNopTienTaiXe();
-      alert(data.message);
+      thongBao(data.message);
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
   };
 
@@ -524,7 +525,7 @@ export default function DoiSoatCOD() {
       'Thời gian': new Date(item.settled_at).toLocaleString('vi-VN')
     }));
     if (!rows.length) {
-      window.alert('Không có phiếu đối soát trong tháng được chọn để xuất.');
+      thongBao('Không có phiếu đối soát trong tháng được chọn để xuất.');
       return;
     }
     const workbook = XLSX.utils.book_new();
@@ -532,8 +533,8 @@ export default function DoiSoatCOD() {
     XLSX.writeFile(workbook, `lenh-chuyen-tien-cod-${settlementMonth}.xlsx`);
   };
 
-  const dangXuat = () => {
-    if (window.confirm("Bạn muốn đăng xuất khỏi hệ thống Kế toán?")) {
+  const dangXuat = async () => {
+    if (await xacNhan("Bạn muốn đăng xuất khỏi hệ thống Kế toán?")) {
       localStorage.clear();
       window.location.href = '/'; 
     }
@@ -618,8 +619,8 @@ export default function DoiSoatCOD() {
                     const response = await fetch(`${API_URL}/api/accountant/settlements/${hoaDon.settlement_id}/email`, { method: 'POST' });
                     const data = await response.json();
                     if (!response.ok || !data.success) throw new Error(data.message || 'Không gửi được email.');
-                    alert(data.message);
-                  } catch (error) { alert(error.message || 'Lỗi kết nối máy chủ.'); }
+                    thongBao(data.message);
+                  } catch (error) { thongBao(error.message || 'Lỗi kết nối máy chủ.'); }
                 }} className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-5 py-3 font-bold text-xs text-teal-700 hover:bg-teal-50 transition-all">Gửi phiếu qua email Shop</button>
               </div>
             </section>
@@ -1261,7 +1262,7 @@ export default function DoiSoatCOD() {
                               <Wallet size={15} /> Đã Chuyển Khoản
                             </button>
                           ) : (
-                            <button onClick={() => taiHoaDon(item.settlement_id).catch((error) => alert(error.message))} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl font-bold text-xs inline-flex items-center gap-2 border border-slate-200/80 transition-colors cursor-pointer">
+                            <button onClick={() => taiHoaDon(item.settlement_id).catch((error) => thongBao(error.message))} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl font-bold text-xs inline-flex items-center gap-2 border border-slate-200/80 transition-colors cursor-pointer">
                               <Printer size={15} /> In Hóa Đơn PDF
                             </button>
                           )}

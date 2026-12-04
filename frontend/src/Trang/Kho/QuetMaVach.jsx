@@ -1,9 +1,10 @@
-import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
+import { apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { ScanLine, Barcode, LogOut, Box, ArrowRightLeft, CheckCircle, AlertCircle, PackageSearch, Camera, ImagePlus, X, MapPin, Save, Plus, Truck } from 'lucide-react';
 import { Html5Qrcode, Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import BarcodeLabel from 'react-barcode';
 import { isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
+import { xacNhan } from '../../utils/hopThoai.jsx';
 
 const supportedBarcodeFormats = [
   Html5QrcodeSupportedFormats.QR_CODE,
@@ -288,7 +289,7 @@ export default function QuetMaVach() {
   };
 
   const chotKiemKe = async () => {
-    if (!auditId || auditBusy || !window.confirm('Chốt phiếu kiểm kê? Danh sách kiện thiếu và mã dư sẽ được hiển thị.')) return;
+    if (!auditId || auditBusy || !await xacNhan('Chốt phiếu kiểm kê? Danh sách kiện thiếu và mã dư sẽ được hiển thị.')) return;
     setAuditBusy(true);
     try {
       const response = await fetch(`/api/warehouse/inventory-audits/${auditId}/complete`, { method: 'PUT' });
@@ -820,8 +821,8 @@ export default function QuetMaVach() {
     }
   }, [moCamera]);
 
-  const dangXuat = () => {
-    if (window.confirm("Bạn muốn kết thúc ca trực Kho?")) {
+  const dangXuat = async () => {
+    if (await xacNhan("Bạn muốn kết thúc ca trực Kho?")) {
       localStorage.clear();
       window.location.href = '/'; 
     }

@@ -1,7 +1,7 @@
-import { apiFetch as fetch, resolveApiAssetUrl } from '../../utils/apiFetch.js';
+import { API_URL, apiFetch as fetch, resolveApiAssetUrl } from '../../utils/apiFetch.js';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Calendar, Share2, Check, Clock } from 'lucide-react';
+import { ArrowLeft, Calendar, Share2, Check } from 'lucide-react';
 
 export default function TinTucChiTiet() {
   const { id } = useParams();
