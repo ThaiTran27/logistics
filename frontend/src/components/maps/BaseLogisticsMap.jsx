@@ -208,56 +208,72 @@ export default function BaseLogisticsMap({
 
   useEffect(() => {
     if (!mapInstance) return undefined;
+    // Lưu ý: không chặn bằng map.isStyleLoaded() — hàm này trả về false khi tile nền còn đang tải,
+    // khiến đường chỉ dẫn không bao giờ được vẽ. Chỉ cần style đã parse xong là thêm layer được;
+    // nếu chưa, thử lại ở sự kiện styledata/idle kế tiếp.
     const updateRouteLayer = () => {
-      if (!mapInstance.isStyleLoaded()) return;
-      if (linePositions.length < 2) {
-        if (mapInstance.getLayer(ROUTE_LAYER_ID)) mapInstance.removeLayer(ROUTE_LAYER_ID);
-        if (mapInstance.getLayer(ROUTE_CASING_LAYER_ID)) mapInstance.removeLayer(ROUTE_CASING_LAYER_ID);
-        if (mapInstance.getSource(ROUTE_SOURCE_ID)) mapInstance.removeSource(ROUTE_SOURCE_ID);
-        return;
-      }
+      try {
+        if (linePositions.length < 2) {
+          if (mapInstance.getLayer(ROUTE_LAYER_ID)) mapInstance.removeLayer(ROUTE_LAYER_ID);
+          if (mapInstance.getLayer(ROUTE_CASING_LAYER_ID)) mapInstance.removeLayer(ROUTE_CASING_LAYER_ID);
+          if (mapInstance.getSource(ROUTE_SOURCE_ID)) mapInstance.removeSource(ROUTE_SOURCE_ID);
+          return true;
+        }
 
-      const feature = getRouteFeature(linePositions);
-      const source = mapInstance.getSource(ROUTE_SOURCE_ID);
-      if (source) {
-        source.setData(feature);
-      } else {
-        mapInstance.addSource(ROUTE_SOURCE_ID, {
-          type: 'geojson',
-          data: feature
-        });
+        const feature = getRouteFeature(linePositions);
+        const source = mapInstance.getSource(ROUTE_SOURCE_ID);
+        if (source) {
+          source.setData(feature);
+        } else {
+          mapInstance.addSource(ROUTE_SOURCE_ID, { type: 'geojson', data: feature });
+        }
         // Viền trắng bên dưới + đường xanh đậm phía trên, giống app gọi xe.
-        mapInstance.addLayer({
-          id: ROUTE_CASING_LAYER_ID,
-          type: 'line',
-          source: ROUTE_SOURCE_ID,
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: {
-            'line-color': '#ffffff',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 12],
-            'line-opacity': 0.95
-          }
-        });
-        mapInstance.addLayer({
-          id: ROUTE_LAYER_ID,
-          type: 'line',
-          source: ROUTE_SOURCE_ID,
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: {
-            'line-color': '#1a73e8',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8],
-            'line-opacity': 1
-          }
-        });
+        if (!mapInstance.getLayer(ROUTE_CASING_LAYER_ID)) {
+          mapInstance.addLayer({
+            id: ROUTE_CASING_LAYER_ID,
+            type: 'line',
+            source: ROUTE_SOURCE_ID,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#ffffff',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 12],
+              'line-opacity': 0.95
+            }
+          });
+        }
+        if (!mapInstance.getLayer(ROUTE_LAYER_ID)) {
+          mapInstance.addLayer({
+            id: ROUTE_LAYER_ID,
+            type: 'line',
+            source: ROUTE_SOURCE_ID,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#1a73e8',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8],
+              'line-opacity': 1
+            }
+          });
+        }
+        // Đường thẳng tạm (chưa có đường thật) hiện nhạt hơn; không dùng line-dasharray.
+        mapInstance.setPaintProperty(ROUTE_LAYER_ID, 'line-opacity', roadPositions ? 1 : 0.55);
+        return true;
+      } catch {
+        return false; // Style chưa sẵn sàng (vd. đang đổi nền vệ tinh) — thử lại ở sự kiện sau.
       }
-      if (mapInstance.getLayer(ROUTE_LAYER_ID)) {
-        mapInstance.setPaintProperty(ROUTE_LAYER_ID, 'line-dasharray', roadPositions ? [1, 0] : [2, 1.5]);
-      }
+    };
+    const retryIfMissing = () => {
+      if (linePositions.length >= 2 && !mapInstance.getLayer(ROUTE_LAYER_ID)) updateRouteLayer();
     };
 
     mapInstance.on('style.load', updateRouteLayer);
+    mapInstance.on('styledata', retryIfMissing);
+    mapInstance.on('idle', retryIfMissing);
     updateRouteLayer();
-    return () => mapInstance.off('style.load', updateRouteLayer);
+    return () => {
+      mapInstance.off('style.load', updateRouteLayer);
+      mapInstance.off('styledata', retryIfMissing);
+      mapInstance.off('idle', retryIfMissing);
+    };
   }, [mapInstance, lineKey, linePositions, roadPositions]);
 
   const toggleSatellite = () => {
