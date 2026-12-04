@@ -561,8 +561,8 @@ export default function HoSoNhanVien() {
   });
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#FFFBFB] font-sans text-slate-700">
-      <div className="sticky top-0 z-10 flex h-screen w-72 shrink-0 flex-col justify-between border-r border-rose-100 bg-white shadow-soft-sm">
+    <div className="flex min-h-screen flex-col bg-[#FFFBFB] font-sans text-slate-700 lg:h-screen lg:flex-row lg:overflow-hidden">
+      <div className="z-10 flex w-full shrink-0 flex-col justify-between border-b border-rose-100 bg-white shadow-soft-sm lg:sticky lg:top-0 lg:h-screen lg:w-72 lg:border-b-0 lg:border-r">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="p-6 border-b border-rose-50 flex items-center gap-3">
             <div className="bg-gradient-to-tr from-rose-500 to-pink-500 p-2.5 rounded-2xl shadow-md shadow-rose-500/20 text-white">
@@ -578,7 +578,7 @@ export default function HoSoNhanVien() {
             </div>
           </div>
 
-          <div className="p-4 mt-1 space-y-1.5">
+          <div className="flex gap-2 overflow-x-auto p-3 lg:mt-1 lg:block lg:space-y-1.5 lg:p-4 [&>button]:w-auto [&>button]:shrink-0 [&>button]:gap-3 [&>button]:whitespace-nowrap lg:[&>button]:w-full">
             <button
               onClick={() => setTabHienTai('nhan-vien')}
               className={`w-full px-4 py-2.5 rounded-xl font-bold flex items-center gap-3 text-sm transition-all ${tabHienTai === 'nhan-vien' ? 'bg-gradient-to-r from-rose-500/15 to-pink-500/10 text-rose-800 border border-rose-200/80 shadow-xs' : 'text-slate-600 hover:bg-slate-50'}`}
@@ -631,15 +631,15 @@ export default function HoSoNhanVien() {
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-rose-50 p-4">
+        <div className="shrink-0 border-t border-rose-50 p-2 lg:p-4">
           <button onClick={dangXuat} className="w-full px-4 py-3 rounded-xl font-bold text-left text-rose-600 hover:bg-rose-50 transition-colors flex items-center gap-3 text-sm">
             <LogOut size={18} /> Đăng Xuất
           </button>
         </div>
       </div>
 
-      <div className="min-w-0 flex-1 overflow-y-auto p-10">
-        <div className="mb-8 flex justify-between items-end">
+      <div className="min-w-0 flex-1 p-4 pb-24 lg:overflow-y-auto lg:p-10">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-black text-slate-800 tracking-tight">
               {tabHienTai === 'nhan-vien' ? 'Hồ Sơ Nhân Sự' : tabHienTai === 'nghi-phep' ? 'Đơn Từ Xin Nghỉ Phép' : tabHienTai === 'cham-cong' ? 'Bảng Chấm Công' : tabHienTai === 'bang-luong' ? 'Bảng Lương Nhân Sự' : 'Yêu Cầu Từ Website'}
@@ -658,7 +658,7 @@ export default function HoSoNhanVien() {
           </div>
 
           {tabHienTai === 'nhan-vien' && (
-            <div className="relative w-80">
+            <div className="relative w-full sm:w-80">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input
                 type="text"

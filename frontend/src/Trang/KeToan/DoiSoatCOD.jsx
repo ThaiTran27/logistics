@@ -789,7 +789,7 @@ export default function DoiSoatCOD() {
                 {settlementCycleError && <span role="alert" className="text-xs font-semibold text-rose-700">{settlementCycleError}</span>}
               </div>
             ) : null}
-            {['cho-duyet', 'lich-su'].includes(tabHienTai) && <div className="relative w-80">
+            {['cho-duyet', 'lich-su'].includes(tabHienTai) && <div className="relative w-full sm:w-80">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input 
                 type="text" 
