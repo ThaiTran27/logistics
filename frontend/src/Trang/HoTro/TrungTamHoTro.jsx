@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Headphones, MessageCircle, Phone, Send, UserRound, XCircle } from 'lucide-react';
 import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
+import { xacNhan } from '../../utils/hopThoai.jsx';
 
 export default function TrungTamHoTro() {
   const token = localStorage.getItem('access_token');
@@ -120,7 +121,7 @@ export default function TrungTamHoTro() {
   };
 
   const closeSession = async () => {
-    if (!selected || !window.confirm('Kết thúc phiên hỗ trợ này?')) return;
+    if (!selected || !await xacNhan('Kết thúc phiên hỗ trợ này?')) return;
     try {
       const response = await fetch(`${API_URL}/api/chat/sessions/${selected.id}/close`, {
         method: 'PUT',

@@ -9,6 +9,7 @@ import {
 import { isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import { apiFetch as fetch } from '../../utils/apiFetch.js';
 import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
+import { xacNhan } from '../../utils/hopThoai.jsx';
 
 
 const normalizeArea = (value) => String(value || '')
@@ -315,7 +316,7 @@ export default function DispatcherRouteBoard({
     const driver = driverById.get(String(bulkDriverId));
     if (!driver || !selectedIds.length || !onAssign) return;
     const taskType = orderQueue[queueTab].taskType;
-    if (!window.confirm(`Phân công ${selectedIds.length} đơn cho ${driver.full_name}?`)) return;
+    if (!await xacNhan(`Phân công ${selectedIds.length} đơn cho ${driver.full_name}?`)) return;
     setBulkBusy(true);
     setBulkMessage('');
     const outcomes = [];
@@ -691,7 +692,7 @@ export default function DispatcherRouteBoard({
                         </td>
                         <td className="p-3">
                           <button type="button" disabled={savingProfileId === driver.id} onClick={async () => {
-                            if (!window.confirm(`Lưu cấu hình phân tuyến cho ${driver.full_name}?`)) return;
+                            if (!await xacNhan(`Lưu cấu hình phân tuyến cho ${driver.full_name}?`)) return;
                             setProfileMessage('');
                             const result = await onSaveProfile(driver.id);
                             setProfileMessage(result?.message || 'Đã hoàn tất thao tác lưu.');

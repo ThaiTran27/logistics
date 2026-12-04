@@ -1,6 +1,6 @@
 import { apiFetch as fetch, API_URL } from '../../utils/apiFetch.js';
 import { useState } from 'react';
-import { Check, X, Sparkles, ShieldCheck, Zap, Headphones, ArrowRight, Building } from 'lucide-react';
+import { Check, X, Sparkles } from 'lucide-react';
 
 const plans = [
   {

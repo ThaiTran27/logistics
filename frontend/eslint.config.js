@@ -17,5 +17,11 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Gợi ý tối ưu render / Fast Refresh, không phải lỗi runtime: để ở mức cảnh báo
+      // để CI chặn các lỗi thật (biến chưa khai báo, import thừa…) mà không chặn mẫu tải dữ liệu trong useEffect.
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-refresh/only-export-components': 'warn',
+    },
   },
 ])

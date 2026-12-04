@@ -1,9 +1,19 @@
 import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
-  User, Phone, Headphones, FileText, Calculator,
-  Search, Download, MapPin, Globe, CheckCircle, Menu, X,
-  ArrowRight, ShieldCheck, ChevronUp, Sparkles, MessageSquare
+  User,
+  Phone,
+  Headphones,
+  FileText,
+  Calculator,
+  Search,
+  MapPin,
+  Globe,
+  Menu,
+  X,
+  ArrowRight,
+  ShieldCheck,
+  ChevronUp
 } from 'lucide-react';
 import FloatingChatWidget from './FloatingChatWidget';
 import { ThemeToggle } from './ThemeControl.jsx';

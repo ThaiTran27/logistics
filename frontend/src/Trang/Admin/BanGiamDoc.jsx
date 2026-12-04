@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
+import { thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
 export default function DashboardGiamDoc() {
   // State hiển thị sau khi lọc
@@ -102,7 +103,7 @@ export default function DashboardGiamDoc() {
 
   const luuTruongPhong = async (department) => {
     const assignment = truongPhong.find((item) => item.ten === department);
-    if (!assignment?.userId) return alert('Vui lòng chọn nhân viên làm trưởng phòng.');
+    if (!assignment?.userId) return thongBao('Vui lòng chọn nhân viên làm trưởng phòng.');
     try {
       const res = await fetch(`${API_URL}/api/admin/leaders`, {
         method: 'PUT',
@@ -113,7 +114,7 @@ export default function DashboardGiamDoc() {
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể lưu phân công.');
       await taiTruongPhong();
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
   };
 
@@ -128,13 +129,13 @@ export default function DashboardGiamDoc() {
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể gỡ phân công.');
       await taiTruongPhong();
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
   };
 
   const capNhatTrangThaiBaoCao = async (id, statusMoi) => {
     const hanhDong = statusMoi === 'approved' ? 'Phê duyệt' : 'Yêu cầu giải trình';
-    if (!window.confirm(`Xác nhận ${hanhDong} báo cáo này?`)) return;
+    if (!await xacNhan(`Xác nhận ${hanhDong} báo cáo này?`)) return;
 
     try {
       const res = await fetch(`${API_URL}/api/admin/reports/${id}/status`, {
@@ -146,12 +147,12 @@ export default function DashboardGiamDoc() {
         taiBaoCao(); 
       }
     } catch {
-      alert("Lỗi kết nối máy chủ!");
+      thongBao("Lỗi kết nối máy chủ!");
     }
   };
 
-  const dangXuat = () => {
-    if (window.confirm("Bạn muốn đăng xuất khỏi cổng Giám Đốc?")) {
+  const dangXuat = async () => {
+    if (await xacNhan("Bạn muốn đăng xuất khỏi cổng Giám Đốc?")) {
       localStorage.clear();
       window.location.href = '/'; 
     }

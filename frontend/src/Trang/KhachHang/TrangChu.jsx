@@ -4,10 +4,29 @@ import { io } from 'socket.io-client';
 import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
 import { OrderStatusBadge, getOrderStatusLabel } from '../../utils/orderStatus.jsx';
 import {
-  Search, Package, MapPin, Truck, CheckCircle, Clock, User, Phone,
-  XCircle, AlertCircle, Box, Navigation, Calculator, Store, ShieldCheck,
-  PackageSearch, Sparkles, ArrowRight, X, Copy, Check, MessageCircle,
-  TrendingUp, Users, Award, Zap, ChevronRight, Star, Shield, RefreshCw
+  Search,
+  Package,
+  MapPin,
+  Truck,
+  CheckCircle,
+  Clock,
+  User,
+  Phone,
+  AlertCircle,
+  Box,
+  Navigation,
+  Calculator,
+  Store,
+  ShieldCheck,
+  PackageSearch,
+  Sparkles,
+  ArrowRight,
+  X,
+  Copy,
+  Check,
+  MessageCircle,
+  Award,
+  ChevronRight
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
@@ -42,7 +61,7 @@ export default function TraCuuHanhTrinh() {
   const [tinTuc, setTinTuc] = useState([]);
   const [dangTaiTin, setDangTaiTin] = useState(true);
   const [loiTinTuc, setLoiTinTuc] = useState(false);
-  const [danhMucTin, setDanhMucTin] = useState('all');
+  const [danhMucTin] = useState('all');
 
   const navigate = useNavigate();
 
@@ -777,6 +796,10 @@ export default function TraCuuHanhTrinh() {
           {dangTaiTin ? (
             <div className="p-12 text-center text-slate-400 bg-white rounded-3xl border border-slate-200 text-sm">
               Đang tải danh sách bài viết...
+            </div>
+          ) : loiTinTuc ? (
+            <div role="alert" className="p-12 text-center text-amber-700 bg-amber-50 rounded-3xl border border-amber-200 text-sm">
+              Không tải được tin tức. Vui lòng thử lại sau.
             </div>
           ) : tinTheoDanhMuc.length === 0 ? (
             <div className="p-12 text-center text-slate-400 bg-white rounded-3xl border border-slate-200 text-sm">

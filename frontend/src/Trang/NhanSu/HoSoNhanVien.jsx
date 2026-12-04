@@ -23,6 +23,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { nhapLieu, thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
 const formatVnd = (value) => BigInt(String(value ?? '0')).toLocaleString('vi-VN');
 
@@ -193,17 +194,17 @@ export default function HoSoNhanVien() {
       setBangLuong(payroll.data || []);
       setLuongChinhSua((current) => { const next = { ...current }; delete next[person.id]; return next; });
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
   };
 
   const ghiDieuChinhLuong = async (person, adjustmentType) => {
-    const amountInput = window.prompt(`Nhập số nguyên VND (không dấu phân cách) để ${adjustmentType === 'bonus' ? 'thưởng' : 'khấu trừ'} cho ${person.full_name}:`);
+    const amountInput = await nhapLieu(`Nhập số nguyên VND (không dấu phân cách) để ${adjustmentType === 'bonus' ? 'thưởng' : 'khấu trừ'} cho ${person.full_name}:`);
     if (amountInput === null) return;
     const amount = amountInput.trim();
-    if (!/^[1-9]\d*$/.test(amount)) return alert('Số tiền phải là số nguyên VND lớn hơn 0.');
-    const reason = window.prompt('Nhập lý do điều chỉnh:');
-    if (!reason?.trim()) return alert('Cần nhập lý do điều chỉnh.');
+    if (!/^[1-9]\d*$/.test(amount)) return thongBao('Số tiền phải là số nguyên VND lớn hơn 0.');
+    const reason = await nhapLieu('Nhập lý do điều chỉnh:');
+    if (!reason?.trim()) return thongBao('Cần nhập lý do điều chỉnh.');
     try {
       const response = await fetch(`${API_URL}/api/hr/payroll/${person.id}/adjustments`, {
         method: 'POST',
@@ -217,7 +218,7 @@ export default function HoSoNhanVien() {
       if (!refresh.ok || !payroll.success) throw new Error(payroll.message || 'Không tải lại bảng lương.');
       setBangLuong(payroll.data || []);
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
   };
 
@@ -234,29 +235,29 @@ export default function HoSoNhanVien() {
   };
 
   const chotKyLuong = async () => {
-    if (!window.confirm(`Chốt kỳ lương ${thangXem}? Sau khi chốt, chỉ được thay đổi bằng điều chỉnh có audit.`)) return;
+    if (!await xacNhan(`Chốt kỳ lương ${thangXem}? Sau khi chốt, chỉ được thay đổi bằng điều chỉnh có audit.`)) return;
     setLockingPeriod(true);
     try {
       const response = await fetch(`${API_URL}/api/hr/payroll/period/${thangXem}/lock`, { method: 'POST' });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể chốt kỳ lương.');
       await taiBangLuong();
-      alert(data.message);
+      thongBao(data.message);
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     } finally {
       setLockingPeriod(false);
     }
   };
 
   const themKhauTru = async (person, deductionType) => {
-    const amount = window.prompt(
+    const amount = await nhapLieu(
       `Nhập số nguyên VND ${deductionType === 'advance' ? 'khoản tạm ứng' : 'khoản ký quỹ'} của ${person.full_name}:`
     );
     if (amount === null) return;
-    if (!/^[1-9]\d*$/.test(amount.trim())) return alert('Số tiền phải là số nguyên VND lớn hơn 0.');
-    const reason = window.prompt('Nhập lý do:');
-    if (!reason?.trim()) return alert('Cần nhập lý do.');
+    if (!/^[1-9]\d*$/.test(amount.trim())) return thongBao('Số tiền phải là số nguyên VND lớn hơn 0.');
+    const reason = await nhapLieu('Nhập lý do:');
+    if (!reason?.trim()) return thongBao('Cần nhập lý do.');
     try {
       const response = await fetch(`${API_URL}/api/hr/payroll/${person.id}/deductions`, {
         method: 'POST',
@@ -270,9 +271,9 @@ export default function HoSoNhanVien() {
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không lưu được khoản khấu trừ.');
-      alert(data.message);
+      thongBao(data.message);
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ.');
+      thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
   };
 
@@ -317,7 +318,7 @@ export default function HoSoNhanVien() {
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(lineRows), 'Chi tiet');
       XLSX.writeFile(workbook, `phieu-luong-${thangXem}-${person.id}.xlsx`);
     } catch (error) {
-      alert(error.message || 'Không thể xuất phiếu lương.');
+      thongBao(error.message || 'Không thể xuất phiếu lương.');
     }
   };
 
@@ -385,13 +386,13 @@ export default function HoSoNhanVien() {
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể cập nhật trạng thái.');
       taiYeuCauWebsite();
     } catch (error) {
-      alert(error.message || 'Lỗi kết nối máy chủ!');
+      thongBao(error.message || 'Lỗi kết nối máy chủ!');
     }
   };
 
   const capNhatTrangThaiTaiKhoan = async (id, ten, trangThaiMoi) => {
     const hanhDong = trangThaiMoi === 'active' ? 'MỞ KHÓA' : 'ĐÌNH CHỈ';
-    if (!window.confirm(`Xác nhận ${hanhDong} tài khoản của nhân viên [${ten}]?`)) return;
+    if (!await xacNhan(`Xác nhận ${hanhDong} tài khoản của nhân viên [${ten}]?`)) return;
 
     try {
       const res = await fetch(`${API_URL}/api/hr/staff/${id}/status`, {
@@ -404,7 +405,7 @@ export default function HoSoNhanVien() {
         taiDuLieuNhanVien();
       }
     } catch {
-      alert('Lỗi kết nối máy chủ!');
+      thongBao('Lỗi kết nối máy chủ!');
     }
   };
 
@@ -416,10 +417,10 @@ export default function HoSoNhanVien() {
   const luuNhanVien = async (e) => {
     e.preventDefault();
     if (!formNhanVien.full_name || !formNhanVien.email || !formNhanVien.role) {
-      return alert('Vui lòng nhập đầy đủ họ tên, email và chức vụ.');
+      return thongBao('Vui lòng nhập đầy đủ họ tên, email và chức vụ.');
     }
     if (!editingId && !formNhanVien.password) {
-      return alert('Vui lòng nhập mật khẩu cho nhân viên mới.');
+      return thongBao('Vui lòng nhập mật khẩu cho nhân viên mới.');
     }
 
     setSubmitting(true);
@@ -435,15 +436,15 @@ export default function HoSoNhanVien() {
       const data = await res.json();
 
       if (data.success) {
-        alert(editingId ? 'Cập nhật nhân viên thành công.' : 'Tạo nhân viên mới thành công.');
+        thongBao(editingId ? 'Cập nhật nhân viên thành công.' : 'Tạo nhân viên mới thành công.');
         setFormNhanVien(defaultForm);
         setEditingId(null);
         taiDuLieuNhanVien();
       } else {
-        alert(data.message || 'Có lỗi khi lưu nhân viên.');
+        thongBao(data.message || 'Có lỗi khi lưu nhân viên.');
       }
     } catch {
-      alert('Lỗi kết nối máy chủ!');
+      thongBao('Lỗi kết nối máy chủ!');
     } finally {
       setSubmitting(false);
     }
@@ -463,28 +464,28 @@ export default function HoSoNhanVien() {
   };
 
   const xoaNhanVien = async (id, ten) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa nhân viên [${ten}] khỏi hệ thống?`)) return;
+    if (!await xacNhan(`Bạn có chắc muốn xóa nhân viên [${ten}] khỏi hệ thống?`)) return;
 
     try {
       const res = await fetch(`${API_URL}/api/hr/staff/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
-        alert('Đã xóa nhân viên thành công.');
+        thongBao('Đã xóa nhân viên thành công.');
         if (editingId === id) {
           setEditingId(null);
           setFormNhanVien(defaultForm);
         }
         taiDuLieuNhanVien();
       } else {
-        alert(data.message || 'Xóa nhân viên thất bại.');
+        thongBao(data.message || 'Xóa nhân viên thất bại.');
       }
     } catch {
-      alert('Lỗi kết nối máy chủ!');
+      thongBao('Lỗi kết nối máy chủ!');
     }
   };
 
   const tuChoiDonNghi = async (id) => {
-    if (!window.confirm('Xác nhận từ chối đơn xin nghỉ phép này?')) return;
+    if (!await xacNhan('Xác nhận từ chối đơn xin nghỉ phép này?')) return;
     try {
       const res = await fetch(`${API_URL}/api/hr/leave/${id}`, {
         method: 'PUT',
@@ -493,17 +494,17 @@ export default function HoSoNhanVien() {
       });
       if ((await res.json()).success) taiDuLieuNghiPhep();
     } catch {
-      alert('Lỗi kết nối máy chủ!');
+      thongBao('Lỗi kết nối máy chủ!');
     }
   };
 
   const xacNhanDuyetCoThoiGian = async (e) => {
     e.preventDefault();
     if (!ngayBatDau || !ngayKetThuc) {
-      return alert('Vui lòng chọn đầy đủ thời gian bắt đầu và kết thúc!');
+      return thongBao('Vui lòng chọn đầy đủ thời gian bắt đầu và kết thúc!');
     }
     if (new Date(ngayBatDau) > new Date(ngayKetThuc)) {
-      return alert('Ngày kết thúc không hợp lý!');
+      return thongBao('Ngày kết thúc không hợp lý!');
     }
 
     try {
@@ -513,19 +514,19 @@ export default function HoSoNhanVien() {
         body: JSON.stringify({ status: 'approved' }),
       });
       if ((await res.json()).success) {
-        alert(`✅ Đã phê duyệt nghỉ phép từ ${ngayBatDau} đến ${ngayKetThuc} thành công!`);
+        thongBao(`✅ Đã phê duyệt nghỉ phép từ ${ngayBatDau} đến ${ngayKetThuc} thành công!`);
         setModalDuyet({ mo: false, don: null });
         setNgayBatDau('');
         setNgayKetThuc('');
         taiDuLieuNghiPhep();
       }
     } catch {
-      alert('Lỗi kết nối máy chủ!');
+      thongBao('Lỗi kết nối máy chủ!');
     }
   };
 
-  const dangXuat = () => {
-    if (window.confirm('Bạn muốn đăng xuất khỏi cổng Nhân Sự?')) {
+  const dangXuat = async () => {
+    if (await xacNhan('Bạn muốn đăng xuất khỏi cổng Nhân Sự?')) {
       localStorage.clear();
       window.location.href = '/';
     }
