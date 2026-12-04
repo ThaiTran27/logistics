@@ -150,6 +150,75 @@
   transition: transform 280ms ease;
 }
 
+/* Số thứ tự ưu tiên trên ghim (ghim xoay -45deg nên xoay chữ ngược lại). */
+.logistics-marker__pin-label {
+  font: 900 16px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #fff;
+  transform: rotate(45deg);
+}
+
+/* Điểm cần đến trước: vòng sáng lan ra + nhún nhẹ. */
+.logistics-marker--pulse {
+  z-index: 3;
+}
+
+.logistics-marker--pulse .logistics-marker__pin {
+  animation: logistics-pin-bounce 1.1s ease-in-out infinite;
+}
+
+.logistics-marker--pulse::after {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border-radius: 50%;
+  background: rgb(26 115 232 / 55%);
+  content: '';
+  pointer-events: none;
+  animation: logistics-pin-ring 1.1s ease-out infinite;
+}
+
+@keyframes logistics-pin-bounce {
+  0%, 100% { transform: rotate(-45deg) translate(0, 0); }
+  50% { transform: rotate(-45deg) translate(3px, -3px); }
+}
+
+@keyframes logistics-pin-ring {
+  0% { opacity: 0.9; transform: scale(0.4); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+/* Tài xế: icon phương tiện theo loại xe của đơn. */
+.logistics-marker__vehicle--motorbike,
+.logistics-marker__vehicle--van,
+.logistics-marker__vehicle--truck {
+  width: 46px;
+  height: 46px;
+  transform: none;
+}
+
+.logistics-marker__vehicle--van {
+  background: #7c3aed;
+}
+
+.logistics-marker__vehicle--truck {
+  background: #ea580c;
+}
+
+.logistics-marker__vehicle-side {
+  width: 30px;
+  height: 23px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logistics-marker--pulse .logistics-marker__pin,
+  .logistics-marker--pulse::after {
+    animation: none;
+  }
+}
+
 .logistics-marker__vehicle-icon {
   width: 21px;
   height: 28px;
