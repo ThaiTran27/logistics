@@ -14,7 +14,9 @@ export default function LogisticsRouteMap({
   className = 'h-full w-full',
   title = 'Bản đồ Logistics',
   center,
-  routeGeometry = null
+  routeGeometry = null,
+  destinationType = 'dropoff',
+  destinationTitle = 'Điểm đến'
 }) {
   const originPosition = parseCoordinate(origin);
   const destinationPosition = parseCoordinate(destination);
@@ -35,7 +37,7 @@ export default function LogisticsRouteMap({
       title: `Điểm trung chuyển ${index + 1}`
     })),
     ...(destinationPosition
-      ? [{ id: 'route-destination', position: destinationPosition, type: 'dropoff', title: 'Điểm đến' }]
+      ? [{ id: 'route-destination', position: destinationPosition, type: destinationType, title: destinationTitle }]
       : []),
     ...markers
   ];

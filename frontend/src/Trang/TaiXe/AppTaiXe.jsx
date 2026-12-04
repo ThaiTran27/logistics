@@ -387,6 +387,8 @@ function MotorcycleDriverApp() {
   const [draggedStopId, setDraggedStopId] = useState(null);
   const [gpsMapError, setGpsMapError] = useState('');
   const [nationwideMap, setNationwideMap] = useState(false);
+  // Điểm dừng tài xế chọn để chỉ đường trong app ("lat,lng"); null = điểm kế tiếp của lộ trình.
+  const [navStopKey, setNavStopKey] = useState(null);
   
   // State cho form nghỉ phép
   const [lyDoNghi, setLyDoNghi] = useState('');
@@ -1440,13 +1442,48 @@ function MotorcycleDriverApp() {
     loading: directionsLoading
   } = useRoadDirections([overviewOrigin, ...overviewWaypoints, overviewDestination]);
 
-  // Chỉ đường trực tiếp: từ vị trí GPS hiện tại của tài xế tới điểm dừng kế tiếp.
-  const liveNextStop = nextRouteStop?.lat && nextRouteStop?.lng
+  const missionTargetOf = (order) => {
+    const target = isPickupDriver || order.status === 'returning'
+      ? { lat: order.shop_lat, lng: order.shop_lng }
+      : getDeliveryCoordinates(order) || {};
+    return Number.isFinite(Number(target.lat)) && Number.isFinite(Number(target.lng))
+      && Number(target.lat) !== 0 && Number(target.lng) !== 0
+      ? { lat: Number(target.lat), lng: Number(target.lng) }
+      : null;
+  };
+  const nextMission = donDangChay
+    .map((order) => {
+      const target = missionTargetOf(order);
+      return { ...order, target, distance: target ? distanceBetween(viTriHienTai, target) : Number.POSITIVE_INFINITY };
+    })
+    .sort((first, second) => first.distance - second.distance)[0];
+
+  // Chỉ đường trực tiếp: từ vị trí GPS hiện tại tới điểm kế tiếp
+  // (ưu tiên điểm dừng trong lộ trình; nếu chưa có thì tới shop cần lấy / người nhận cần giao gần nhất).
+  const chosenNavStop = navStopKey
+    ? routeStops.find((stop) => stop.lat && stop.lng && `${stop.lat},${stop.lng}` === navStopKey)
+    : null;
+  const liveNextStop = chosenNavStop || (nextRouteStop?.lat && nextRouteStop?.lng
     ? nextRouteStop
-    : routeStops.find((stop) => stop.lat && stop.lng);
+    : routeStops.find((stop) => stop.lat && stop.lng));
+  const moChiDuongTrongApp = (stop) => {
+    setNavStopKey(stop?.lat && stop?.lng ? `${stop.lat},${stop.lng}` : null);
+    setNationwideMap(false);
+    setTabHienTai('bando');
+  };
   const liveTarget = liveNextStop
     ? `${liveNextStop.lat},${liveNextStop.lng}`
-    : overviewDestination;
+    : nextMission?.target
+      ? `${nextMission.target.lat},${nextMission.target.lng}`
+      : overviewDestination;
+  const liveTargetIsPickup = isPickupDriver || (!liveNextStop && nextMission?.status === 'returning');
+  const liveTargetAddress = liveNextStop?.address
+    || (nextMission?.target
+      ? (isPickupDriver || nextMission.status === 'returning'
+        ? nextMission.shop_address
+        : nextMission.receiver_address)
+      : '')
+    || diemDen;
   const liveOrigin = `${viTriHienTai.lat},${viTriHienTai.lng}`;
   const {
     directions: liveDirections,
@@ -1473,17 +1510,6 @@ function MotorcycleDriverApp() {
     );
     return () => navigator.geolocation.clearWatch(watchId);
   }, [tabHienTai]);
-  const nextMission = donDangChay
-    .map((order) => {
-      const target = isPickupDriver
-        ? { lat: order.shop_lat, lng: order.shop_lng }
-        : order.status === 'returning'
-        ? { lat: order.shop_lat, lng: order.shop_lng }
-        : getDeliveryCoordinates(order) || {};
-      const hasTarget = Number.isFinite(Number(target.lat)) && Number.isFinite(Number(target.lng));
-      return { ...order, distance: hasTarget ? distanceBetween(viTriHienTai, target) : Number.POSITIVE_INFINITY };
-    })
-    .sort((first, second) => first.distance - second.distance)[0];
   const routeOrderByOrderId = new Map(routeStops.flatMap((stop) => (
     (stop.order_ids || []).map((orderId) => [Number(orderId), Number(stop.stop_sequence)])
   )));
@@ -1634,7 +1660,7 @@ function MotorcycleDriverApp() {
                 {(overviewDestination || liveTarget) && (
                   <button
                     type="button"
-                    onClick={() => setTabHienTai('bando')}
+                    onClick={() => moChiDuongTrongApp(null)}
                     className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}
                   >
                     <Navigation size={16} /> Bắt đầu chỉ đường trên app
@@ -1687,7 +1713,7 @@ function MotorcycleDriverApp() {
                   {routeMode === 'pickup' && nextRouteStop.ranking_reason && (
                     <p className="mt-1 text-xs font-medium text-slate-700">Ưu tiên: {nextRouteStop.ranking_reason}</p>
                   )}
-                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${nextRouteStop.lat},${nextRouteStop.lng}`} target="_blank" rel="noreferrer" className={`mt-3 inline-flex rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}>Chỉ đường</a>
+                  <button type="button" onClick={() => moChiDuongTrongApp(nextRouteStop)} className={`mt-3 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}><Navigation size={15} /> Chỉ đường</button>
                   <button type="button" onClick={() => setTabHienTai('thu-gom')} className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}>Mở nhiệm vụ</button>
                 </div> : nextMission ? <div className="mt-3">
                   <h3 className="font-black text-slate-800">{nextMission.tracking_code}</h3>
@@ -1740,7 +1766,7 @@ function MotorcycleDriverApp() {
                             <p className="mt-1 text-xs font-medium text-slate-700">Ưu tiên: {stop.ranking_reason}</p>
                           )}
                         </div>
-                        <a href={`https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`} target="_blank" rel="noreferrer" aria-label="Chỉ đường đến điểm dừng" className="rounded-lg bg-indigo-100 p-2 text-indigo-800"><Navigation size={16} /></a>
+                        <button type="button" onClick={() => moChiDuongTrongApp(stop)} disabled={!stop.lat || !stop.lng} aria-label="Chỉ đường đến điểm dừng" title="Chỉ đường trong app" className="rounded-lg bg-indigo-100 p-2 text-indigo-800 disabled:opacity-40"><Navigation size={16} /></button>
                       </div>
                     </article>
                   ))}
@@ -1845,19 +1871,48 @@ function MotorcycleDriverApp() {
 
           {tabHienTai === 'bando' && (
             <div className="relative z-0 isolate flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100">
-              <div className={`flex items-center justify-center gap-2 border-b px-3 py-2.5 text-xs font-bold ${driverTheme.mission}`}>
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-                GPS đang đồng bộ liên tục
-              </div>
+              {/* Thanh hướng dẫn nằm phía trên bản đồ, không che đường chỉ dẫn. */}
+              {!nationwideMap && liveNextStep ? (
+                <div className={`flex items-center gap-3 px-3 py-2 text-white ${driverTheme.action}`}>
+                  <Navigation size={20} className="shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-black">
+                      {formatRouteDistance(liveDistanceToNextStep)} · <span className="capitalize">{liveNextStep.instruction}</span>
+                    </p>
+                    <p className="truncate text-[11px] font-semibold opacity-90">
+                      {liveTargetIsPickup ? 'Đến lấy hàng' : 'Đến giao hàng'}: {liveTargetAddress}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right text-[11px] font-bold">
+                    <p>{formatRouteDistance(liveDirections.distance_m)}</p>
+                    <p>{Math.max(1, Math.ceil(liveDirections.duration_s / 60))} phút</p>
+                  </div>
+                </div>
+              ) : (
+                <div className={`flex items-center justify-center gap-2 border-b px-3 py-2.5 text-xs font-bold ${driverTheme.mission}`}>
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="truncate">
+                    {nationwideMap
+                      ? 'GPS đang đồng bộ liên tục'
+                      : !liveTarget
+                        ? 'Chưa có điểm lấy/giao hàng có tọa độ để chỉ đường'
+                        : liveDirectionsLoading
+                          ? 'Đang tính đường đi...'
+                          : liveDirectionsError || 'GPS đang đồng bộ liên tục'}
+                  </span>
+                </div>
+              )}
               <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
                 <LogisticsRouteMap
                   key={`${nationwideMap}-${liveTarget || 'none'}`}
                   origin={liveOrigin}
                   destination={liveTarget}
                   originType="driver"
+                  destinationType={liveTargetIsPickup ? 'pickup' : 'dropoff'}
+                  destinationTitle={liveTargetIsPickup ? 'Điểm lấy hàng' : 'Điểm giao hàng'}
                   markers={routeStops
                     .filter((stop) => stop.lat && stop.lng && `${stop.lat},${stop.lng}` !== liveTarget)
                     .slice(0, 20)
@@ -1873,43 +1928,6 @@ function MotorcycleDriverApp() {
                   className="absolute inset-0 h-full w-full"
                   title="Bản đồ tài xế"
                 />
-                {!nationwideMap && (
-                  <div className="absolute left-3 right-16 top-3 z-[500] rounded-2xl border border-white/80 bg-white/95 p-3 shadow-xl backdrop-blur-md">
-                    {liveNextStep ? (
-                      <div className={`mb-3 flex items-center gap-3 rounded-xl p-3 text-white ${driverTheme.action}`}>
-                        <Navigation size={22} className="shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-lg font-black leading-tight">{formatRouteDistance(liveDistanceToNextStep)}</p>
-                          <p className="truncate text-sm font-bold capitalize">{liveNextStep.instruction}</p>
-                        </div>
-                        <div className="shrink-0 text-right text-[11px] font-bold opacity-90">
-                          <p>{formatRouteDistance(liveDirections.distance_m)}</p>
-                          <p>{Math.max(1, Math.ceil(liveDirections.duration_s / 60))} phút</p>
-                        </div>
-                      </div>
-                    ) : liveDirectionsLoading ? (
-                      <p className="mb-3 rounded-xl bg-slate-100 p-3 text-xs font-bold text-slate-600">Đang tính đường đi...</p>
-                    ) : liveDirectionsError ? (
-                      <p role="alert" className="mb-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{liveDirectionsError}</p>
-                    ) : !liveTarget ? (
-                      <p className="mb-3 rounded-xl bg-slate-100 p-3 text-xs font-bold text-slate-600">Chưa có điểm dừng có tọa độ để chỉ đường.</p>
-                    ) : null}
-                    <div className="flex items-start gap-2">
-                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={15} /></span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Điểm đi</p>
-                        <p className="truncate text-xs font-bold text-slate-800">Vị trí hiện tại của bạn</p>
-                      </div>
-                    </div>
-                    <div className="mt-2 flex items-start gap-2">
-                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-100 text-blue-700"><MapPin size={15} /></span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Điểm đến</p>
-                        <p className="truncate text-xs font-bold text-slate-800">{liveNextStop?.address || diemDen}</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
                 <div className="absolute right-3 bottom-5 z-[500] flex flex-col gap-2">
                   <button
                     type="button"
@@ -1955,16 +1973,6 @@ function MotorcycleDriverApp() {
                     <Navigation size={21} />
                   </button>
                 </div>
-                <a
-                  href={nationwideMap
-                    ? 'https://www.google.com/maps?q=Vietnam'
-                    : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${viTriHienTai.lat},${viTriHienTai.lng}`)}&destination=${encodeURIComponent(nextRouteStop?.lat && nextRouteStop?.lng ? `${nextRouteStop.lat},${nextRouteStop.lng}` : (routeDestination?.lat && routeDestination?.lng ? `${routeDestination.lat},${routeDestination.lng}` : diemDen))}&travelmode=driving`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="absolute bottom-5 left-3 z-[500] flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-xl"
-                >
-                  <Navigation size={15} /> Mở Google Maps
-                </a>
               </div>
               {gpsMapError && (
                 <div role="alert" className="absolute bottom-16 left-3 right-16 z-[500] rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 shadow-lg">
