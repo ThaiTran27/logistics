@@ -3282,7 +3282,17 @@ app.get('/api/map/route', authenticateUser, async (req, res) => {
     return Number.isFinite(lat) && Number.isFinite(lng)
       && isWithinGovapServiceArea(lat, lng) ? { lat, lng } : null;
   };
-  const from = parseCoordinate(req.query.from);
+  // Điểm xuất phát có thể là vị trí GPS hiện tại của tài xế (có thể vừa ra khỏi ranh Gò Vấp),
+  // nên chỉ yêu cầu tọa độ hợp lệ trong khu vực TP.HCM mở rộng.
+  const parseOrigin = (value) => {
+    const match = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(String(value || ''));
+    if (!match) return null;
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    return Number.isFinite(lat) && Number.isFinite(lng)
+      && lat >= 10.3 && lat <= 11.3 && lng >= 106.3 && lng <= 107.1 ? { lat, lng } : null;
+  };
+  const from = parseOrigin(req.query.from);
   const to = parseCoordinate(req.query.to);
   const viaRaw = String(req.query.via || '');
   const via = viaRaw ? viaRaw.split('|').map(parseCoordinate) : [];
@@ -3301,15 +3311,32 @@ app.get('/api/map/route', authenticateUser, async (req, res) => {
     uturn: 'quay đầu'
   };
   try {
-    const routingUrl = process.env.OSRM_URL || 'http://localhost:5001';
     const routePoints = [from, ...via, to];
     const coordinates = routePoints.map((point) => `${point.lng},${point.lat}`).join(';');
-    const response = await fetch(
-      `${routingUrl}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=true`,
-      { signal: AbortSignal.timeout(10000) }
-    );
-    if (!response.ok) throw new Error(`OSRM HTTP ${response.status}`);
-    const result = await response.json();
+    // OSRM nội bộ trước; OSRM_FALLBACK_URL (tùy chọn, mặc định tắt) dùng khi container định tuyến chưa chạy.
+    const routingUrls = [process.env.OSRM_URL || 'http://localhost:5001', process.env.OSRM_FALLBACK_URL]
+      .map((url) => String(url || '').trim().replace(/\/+$/, ''))
+      .filter((url, index, list) => url && list.indexOf(url) === index);
+    let result = null;
+    let lastError = null;
+    for (const routingUrl of routingUrls) {
+      try {
+        const response = await fetch(
+          `${routingUrl}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=true`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        if (!response.ok) throw new Error(`OSRM HTTP ${response.status}`);
+        const candidate = await response.json();
+        if (candidate.code === 'Ok' && candidate.routes?.[0]) {
+          result = candidate;
+          break;
+        }
+        result = result || candidate;
+      } catch (routingError) {
+        lastError = routingError;
+      }
+    }
+    if (!result) throw lastError || new Error('Không có dịch vụ OSRM khả dụng.');
     if (result.code !== 'Ok' || !result.routes?.[0]) {
       return res.status(422).json({ success: false, message: 'Không tìm được lộ trình trong dữ liệu bản đồ nội bộ.' });
     }

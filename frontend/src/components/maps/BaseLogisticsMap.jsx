@@ -78,6 +78,7 @@ export default function BaseLogisticsMap({
   className = 'h-full w-full',
   markers = [],
   route = [],
+  routeGeometry = null,
   fitRoute = true,
   centerOnPosition,
   onMapClick,
@@ -104,8 +105,19 @@ export default function BaseLogisticsMap({
     () => route.map(toMapPosition).filter(Boolean),
     [route]
   );
+  // Đường đi thực tế theo mạng lưới đường (GeoJSON [lng, lat]) nếu có; nếu không thì nối thẳng các điểm.
+  const roadPositions = useMemo(() => {
+    const coordinates = Array.isArray(routeGeometry) ? routeGeometry : routeGeometry?.coordinates;
+    if (!Array.isArray(coordinates)) return null;
+    const positions = coordinates
+      .map((coordinate) => toMapPosition([coordinate?.[1], coordinate?.[0]]))
+      .filter(Boolean);
+    return positions.length > 1 ? positions : null;
+  }, [routeGeometry]);
+  const linePositions = roadPositions || routePositions;
   const centerKey = mapCenter.join(',');
   const routeKey = routePositions.map(([latitude, longitude]) => `${latitude},${longitude}`).join('|');
+  const lineKey = `${routeKey}#${roadPositions ? roadPositions.length : 0}`;
   const gpsTarget = centerOnPosition
     || markers.find((marker) => marker.type === 'driver')?.position
     || null;
@@ -165,8 +177,8 @@ export default function BaseLogisticsMap({
 
   useEffect(() => {
     if (!mapInstance || !updateViewport) return;
-    if (fitRoute && routePositions.length > 1) {
-      const bounds = getRouteBounds(routePositions);
+    if (fitRoute && linePositions.length > 1) {
+      const bounds = getRouteBounds(linePositions);
       mapInstance.fitBounds([
         [bounds.minLongitude, bounds.minLatitude],
         [bounds.maxLongitude, bounds.maxLatitude]
@@ -178,7 +190,7 @@ export default function BaseLogisticsMap({
       const position = toMapPosition(centerKey.split(','));
       if (position) mapInstance.jumpTo({ center: [position[1], position[0]], zoom });
     }
-  }, [centerKey, fitRoute, mapInstance, routeKey, routePositions, updateViewport, zoom]);
+  }, [centerKey, fitRoute, mapInstance, lineKey, linePositions, routePositions, updateViewport, zoom]);
 
   useEffect(() => {
     if (!mapInstance || !flyToPosition) return;
@@ -197,13 +209,13 @@ export default function BaseLogisticsMap({
     if (!mapInstance) return undefined;
     const updateRouteLayer = () => {
       if (!mapInstance.isStyleLoaded()) return;
-      if (routePositions.length < 2) {
+      if (linePositions.length < 2) {
         if (mapInstance.getLayer(ROUTE_LAYER_ID)) mapInstance.removeLayer(ROUTE_LAYER_ID);
         if (mapInstance.getSource(ROUTE_SOURCE_ID)) mapInstance.removeSource(ROUTE_SOURCE_ID);
         return;
       }
 
-      const feature = getRouteFeature(routePositions);
+      const feature = getRouteFeature(linePositions);
       const source = mapInstance.getSource(ROUTE_SOURCE_ID);
       if (source) {
         source.setData(feature);
@@ -224,12 +236,15 @@ export default function BaseLogisticsMap({
           }
         });
       }
+      if (mapInstance.getLayer(ROUTE_LAYER_ID)) {
+        mapInstance.setPaintProperty(ROUTE_LAYER_ID, 'line-dasharray', roadPositions ? [1, 0] : [2, 1.5]);
+      }
     };
 
     mapInstance.on('style.load', updateRouteLayer);
     updateRouteLayer();
     return () => mapInstance.off('style.load', updateRouteLayer);
-  }, [mapInstance, routeKey, routePositions]);
+  }, [mapInstance, lineKey, linePositions, roadPositions]);
 
   const toggleSatellite = () => {
     const nextIsSatellite = !isSatellite;

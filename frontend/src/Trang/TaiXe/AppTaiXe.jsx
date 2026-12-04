@@ -9,6 +9,7 @@ import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
 
 import DriverOrderChat from '../../Layouts/DriverOrderChat.jsx';
 import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
+import useRoadDirections, { formatRouteDistance } from '../../components/maps/useRoadDirections.js';
 
 const tinhTongTienCanThu = (order) => Number(order?.cod_amount || 0)
   + (order?.fee_payer === 'receiver' ? Number(order?.shipping_fee || 0) : 0);
@@ -380,7 +381,6 @@ function MotorcycleDriverApp() {
   const [expenseNotice, setExpenseNotice] = useState('');
   const [viTriHienTai, setViTriHienTai] = useState({ lat: GOVAP_MAP_CENTER[0], lng: GOVAP_MAP_CENTER[1] });
   const [routeInfo, setRouteInfo] = useState(null);
-  const [routeRequestResult, setRouteRequestResult] = useState(null);
   const [driverRoute, setDriverRoute] = useState({});
   const [routeLoadError, setRouteLoadError] = useState('');
   const [routeReorderBusy, setRouteReorderBusy] = useState(false);
@@ -542,10 +542,6 @@ function MotorcycleDriverApp() {
   const originLng = Number(routeOrigin?.lng);
   const destinationLat = Number(routeDestination?.lat);
   const destinationLng = Number(routeDestination?.lng);
-  const routeRequestKey = `${originLat},${originLng};${destinationLat},${destinationLng}`;
-  const currentRouteResult = routeRequestResult?.key === routeRequestKey ? routeRequestResult : null;
-  const directions = currentRouteResult?.directions || null;
-  const directionsError = currentRouteResult?.error || '';
 
   useEffect(() => {
     Promise.all(['PICKUP', 'DELIVERY'].map(async (group) => {
@@ -558,30 +554,6 @@ function MotorcycleDriverApp() {
       setReasonCodeError('');
     }).catch((error) => setReasonCodeError(error.message || 'Không tải được danh sách lý do.'));
   }, []);
-
-  useEffect(() => {
-    if (!Number.isFinite(originLat) || !Number.isFinite(originLng)
-      || !Number.isFinite(destinationLat) || !Number.isFinite(destinationLng)) {
-      return undefined;
-    }
-    const controller = new AbortController();
-    fetch(`${API_URL}/api/map/route?from=${originLat},${originLng}&to=${destinationLat},${destinationLng}`, { signal: controller.signal })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || 'Không lấy được chỉ đường.');
-        setRouteRequestResult({ key: routeRequestKey, directions: result.data, error: '' });
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
-          setRouteRequestResult({
-            key: routeRequestKey,
-            directions: null,
-            error: error.message || 'Không kết nối được dịch vụ chỉ đường nội bộ.'
-          });
-        }
-      });
-    return () => controller.abort();
-  }, [originLat, originLng, destinationLat, destinationLng, routeRequestKey]);
 
   const batDauPhatToaDo = useCallback((orderId, trackingCode) => {
     if (!navigator.geolocation) return;
@@ -1449,6 +1421,58 @@ function MotorcycleDriverApp() {
   const activeDriverRoute = driverRoute[routeMode] || {};
   const routeStops = useMemo(() => activeDriverRoute.stops || [], [activeDriverRoute.stops]);
   const nextRouteStop = activeDriverRoute.next_stop || routeStops[0] || null;
+
+  // Lộ trình tổng quan (điểm đi → các điểm dừng → điểm đến) chạy theo đường thật.
+  const overviewOrigin = Number.isFinite(originLat) && Number.isFinite(originLng)
+    ? `${originLat},${originLng}`
+    : undefined;
+  const overviewDestination = Number.isFinite(destinationLat) && Number.isFinite(destinationLng)
+    ? `${destinationLat},${destinationLng}`
+    : undefined;
+  const overviewWaypoints = routeStops
+    .filter((stop) => stop.lat && stop.lng)
+    .filter((stop) => `${stop.lat},${stop.lng}` !== overviewDestination)
+    .slice(0, 8)
+    .map((stop) => `${stop.lat},${stop.lng}`);
+  const {
+    directions,
+    error: directionsError,
+    loading: directionsLoading
+  } = useRoadDirections([overviewOrigin, ...overviewWaypoints, overviewDestination]);
+
+  // Chỉ đường trực tiếp: từ vị trí GPS hiện tại của tài xế tới điểm dừng kế tiếp.
+  const liveNextStop = nextRouteStop?.lat && nextRouteStop?.lng
+    ? nextRouteStop
+    : routeStops.find((stop) => stop.lat && stop.lng);
+  const liveTarget = liveNextStop
+    ? `${liveNextStop.lat},${liveNextStop.lng}`
+    : overviewDestination;
+  const liveOrigin = `${viTriHienTai.lat},${viTriHienTai.lng}`;
+  const {
+    directions: liveDirections,
+    error: liveDirectionsError,
+    loading: liveDirectionsLoading
+  } = useRoadDirections([liveOrigin, liveTarget], { enabled: tabHienTai === 'bando' && !nationwideMap });
+  // OSRM: bước 0 là "Bắt đầu" (quãng đường tới ngã rẽ đầu tiên), bước 1 là thao tác kế tiếp.
+  const liveSteps = liveDirections?.steps || [];
+  const liveNextStep = liveSteps[1] || liveSteps[0] || null;
+  const liveDistanceToNextStep = liveSteps.length > 1 ? liveSteps[0].distance_m : liveNextStep?.distance_m;
+
+  // Khi đang mở tab bản đồ: theo dõi GPS liên tục để chỉ đường bám theo vị trí thực của tài xế.
+  useEffect(() => {
+    if (tabHienTai !== 'bando' || !navigator.geolocation) return undefined;
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        setGpsMapError('');
+        setViTriHienTai({ lat: position.coords.latitude, lng: position.coords.longitude });
+      },
+      (error) => setGpsMapError(error.code === 1
+        ? 'Bạn chưa cho phép truy cập vị trí nên không thể chỉ đường từ vị trí hiện tại.'
+        : 'Không thể xác định vị trí hiện tại.'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [tabHienTai]);
   const nextMission = donDangChay
     .map((order) => {
       const target = isPickupDriver
@@ -1573,28 +1597,14 @@ function MotorcycleDriverApp() {
                 <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{isPickupDriver ? 'Lấy hàng / trung chuyển' : 'Giao hàng'}</span>
               </div>
               <div className="relative z-0 isolate h-56 w-full overflow-hidden rounded-2xl sm:h-64">
-              {(() => {
-                const origin = Number.isFinite(originLat) && Number.isFinite(originLng)
-                  ? `${originLat},${originLng}`
-                  : undefined;
-                const destination = Number.isFinite(destinationLat) && Number.isFinite(destinationLng)
-                  ? `${destinationLat},${destinationLng}`
-                  : undefined;
-                const waypoints = routeStops
-                  .filter((stop) => stop.lat && stop.lng)
-                  .filter((stop) => `${stop.lat},${stop.lng}` !== destination)
-                  .slice(0, 8)
-                  .map((stop) => `${stop.lat},${stop.lng}`);
-                return (
-                  <LogisticsRouteMap
-                    origin={origin}
-                    destination={destination}
-                    waypoints={waypoints}
-                    zoom={14}
-                    title="Lộ trình tài xế"
-                  />
-                );
-              })()}
+                <LogisticsRouteMap
+                  origin={overviewOrigin}
+                  destination={overviewDestination}
+                  waypoints={overviewWaypoints}
+                  routeGeometry={directions?.geometry}
+                  zoom={14}
+                  title="Lộ trình tài xế"
+                />
               </div>
               <div className="mt-3 space-y-2">
                 <div className="rounded-xl bg-white p-3">
@@ -1606,19 +1616,29 @@ function MotorcycleDriverApp() {
                   <p className="text-[10px] font-black uppercase tracking-wider text-blue-700">Điểm đến</p>
                   <p className="mt-1 text-xs font-medium text-slate-700">{diemDen}</p>
                 </div>
+                {directionsLoading && !directions && <p className="rounded-xl bg-slate-50 p-3 text-xs font-semibold text-slate-600">Đang tính lộ trình theo đường thực tế...</p>}
                 {directions && <p className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
-                  Lộ trình nội bộ: {(directions.distance_m / 1000).toFixed(1)} km · khoảng {Math.ceil(directions.duration_s / 60)} phút
+                  Lộ trình theo đường: {formatRouteDistance(directions.distance_m)} · khoảng {Math.ceil(directions.duration_s / 60)} phút
                 </p>}
-                {directionsError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{directionsError}</p>}
+                {directionsError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{directionsError} Bản đồ đang hiển thị đường nối thẳng (nét đứt).</p>}
                 {directions?.steps?.length > 0 && (
                   <ol className="max-h-48 space-y-2 overflow-y-auto rounded-xl bg-white p-3">
                     {directions.steps.map((step, index) => (
                       <li key={`${index}-${step.instruction}`} className="flex gap-2 text-xs text-slate-700">
                         <span className="font-black text-blue-700">{index + 1}.</span>
-                        <span>{step.instruction} · {step.distance_m >= 1000 ? `${(step.distance_m / 1000).toFixed(1)} km` : `${Math.round(step.distance_m)} m`}</span>
+                        <span>{step.instruction} · {formatRouteDistance(step.distance_m)}</span>
                       </li>
                     ))}
                   </ol>
+                )}
+                {(overviewDestination || liveTarget) && (
+                  <button
+                    type="button"
+                    onClick={() => setTabHienTai('bando')}
+                    className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-sm ${driverTheme.action}`}
+                  >
+                    <Navigation size={16} /> Bắt đầu chỉ đường trên app
+                  </button>
                 )}
               </div>
             </div>
@@ -1833,48 +1853,59 @@ function MotorcycleDriverApp() {
                 GPS đang đồng bộ liên tục
               </div>
               <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
-                {(() => {
-                  const nextStop = nextRouteStop || routeStops.find((stop) => stop.lat && stop.lng);
-                  const origin = `${viTriHienTai.lat},${viTriHienTai.lng}`;
-                  const destination = nextStop?.lat && nextStop?.lng
-                    ? `${nextStop.lat},${nextStop.lng}`
-                    : (routeDestination?.lat && routeDestination?.lng
-                      ? `${routeDestination.lat},${routeDestination.lng}`
-                      : diemDen);
-                  const waypoints = routeStops
-                    .filter((stop) => stop.lat && stop.lng)
-                    .filter((stop) => `${stop.lat},${stop.lng}` !== destination)
-                    .slice(0, 8)
-                    .map((stop) => `${stop.lat},${stop.lng}`);
-
-                  return (
-                    <LogisticsRouteMap
-                      key={`${nationwideMap}-${origin}-${destination}-${waypoints.join('|')}`}
-                      origin={origin}
-                      destination={destination}
-                      waypoints={waypoints}
-                      originType="driver"
-                      nationwide={nationwideMap}
-                      zoom={14}
-                      className="absolute inset-0 h-full w-full"
-                      title="Bản đồ tài xế"
-                    />
-                  );
-                })()}
+                <LogisticsRouteMap
+                  key={`${nationwideMap}-${liveTarget || 'none'}`}
+                  origin={liveOrigin}
+                  destination={liveTarget}
+                  originType="driver"
+                  markers={routeStops
+                    .filter((stop) => stop.lat && stop.lng && `${stop.lat},${stop.lng}` !== liveTarget)
+                    .slice(0, 20)
+                    .map((stop, index) => ({
+                      id: `live-stop-${stop.stop_ids?.[0] ?? index}`,
+                      position: [Number(stop.lat), Number(stop.lng)],
+                      type: 'location',
+                      title: stop.address || `Điểm dừng ${index + 1}`
+                    }))}
+                  routeGeometry={liveDirections?.geometry}
+                  nationwide={nationwideMap}
+                  zoom={16}
+                  className="absolute inset-0 h-full w-full"
+                  title="Bản đồ tài xế"
+                />
                 {!nationwideMap && (
                   <div className="absolute left-3 right-16 top-3 z-[500] rounded-2xl border border-white/80 bg-white/95 p-3 shadow-xl backdrop-blur-md">
+                    {liveNextStep ? (
+                      <div className={`mb-3 flex items-center gap-3 rounded-xl p-3 text-white ${driverTheme.action}`}>
+                        <Navigation size={22} className="shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-lg font-black leading-tight">{formatRouteDistance(liveDistanceToNextStep)}</p>
+                          <p className="truncate text-sm font-bold capitalize">{liveNextStep.instruction}</p>
+                        </div>
+                        <div className="shrink-0 text-right text-[11px] font-bold opacity-90">
+                          <p>{formatRouteDistance(liveDirections.distance_m)}</p>
+                          <p>{Math.max(1, Math.ceil(liveDirections.duration_s / 60))} phút</p>
+                        </div>
+                      </div>
+                    ) : liveDirectionsLoading ? (
+                      <p className="mb-3 rounded-xl bg-slate-100 p-3 text-xs font-bold text-slate-600">Đang tính đường đi...</p>
+                    ) : liveDirectionsError ? (
+                      <p role="alert" className="mb-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{liveDirectionsError}</p>
+                    ) : !liveTarget ? (
+                      <p className="mb-3 rounded-xl bg-slate-100 p-3 text-xs font-bold text-slate-600">Chưa có điểm dừng có tọa độ để chỉ đường.</p>
+                    ) : null}
                     <div className="flex items-start gap-2">
                       <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={15} /></span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Điểm đi</p>
-                        <p className="truncate text-xs font-bold text-slate-800">{diemDi}</p>
+                        <p className="truncate text-xs font-bold text-slate-800">Vị trí hiện tại của bạn</p>
                       </div>
                     </div>
                     <div className="mt-2 flex items-start gap-2">
                       <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-100 text-blue-700"><MapPin size={15} /></span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Điểm đến</p>
-                        <p className="truncate text-xs font-bold text-slate-800">{nextRouteStop?.address || diemDen}</p>
+                        <p className="truncate text-xs font-bold text-slate-800">{liveNextStop?.address || diemDen}</p>
                       </div>
                     </div>
                   </div>
