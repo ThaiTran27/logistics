@@ -27,6 +27,7 @@ const {
 const { reviewShopRedeliveryRequest } = require('./services/shopRedelivery');
 const { shopOrderScope } = require('./services/shopOrderScope');
 const { getConfiguredChatAiReply } = require('./services/chatAi');
+const { traLoiDuPhong } = require('./services/faqDuPhong');
 const {
   createDriverRemittance,
   receiveDriverRemittance,
@@ -2479,25 +2480,13 @@ app.post('/api/chat/ai', (req, res) => {
           });
           return;
         }
-        if (!process.env.CHAT_AI_API_KEY?.trim()) {
-          return res.status(503).json({
-            success: false,
-            code: 'CHAT_AI_NOT_CONFIGURED',
-            message: 'Trợ lý AI chưa được cấu hình. Vui lòng liên hệ quản trị viên hoặc chọn kênh CSKH.'
-          });
-        }
+        // AI lỗi hoặc chưa cấu hình thì dùng câu soạn sẵn; lỗi thật vẫn ghi log để sửa.
         let reply;
         try {
-          const aiReply = await getConfiguredChatAiReply(message, history);
-          reply = aiReply;
+          reply = await getConfiguredChatAiReply(message, history);
         } catch (aiError) {
-          console.error('Không thể tạo câu trả lời chatbot:', aiError);
-          const notConfigured = aiError.code === 'CHAT_AI_NOT_CONFIGURED';
-          return res.status(notConfigured ? 503 : 502).json({
-            success: false,
-            code: notConfigured ? 'CHAT_AI_NOT_CONFIGURED' : 'CHAT_AI_PROVIDER_ERROR',
-            message: aiError.message || 'Chatbot tạm thời không khả dụng.'
-          });
+          console.error('Chatbot dùng câu trả lời dự phòng vì AI lỗi:', aiError.message);
+          reply = traLoiDuPhong(message);
         }
 
         saveChatExchange(reply);
