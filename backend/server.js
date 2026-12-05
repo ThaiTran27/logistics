@@ -26,7 +26,8 @@ const {
 } = require('./services/orderStateMachine');
 const { reviewShopRedeliveryRequest } = require('./services/shopRedelivery');
 const { shopOrderScope } = require('./services/shopOrderScope');
-const { getConfiguredChatAiReply } = require('./services/chatAi');
+const { getConfiguredChatAiReply, goiNhaCungCap, boMarkdown } = require('./services/chatAi');
+const { hoiTroLy } = require('./services/troLy');
 const { traLoiDuPhong } = require('./services/faqDuPhong');
 const {
   createDriverRemittance,
@@ -260,6 +261,9 @@ const apiRolesForRequest = (req) => {
   const route = req.path;
   const routeRoles = getRouteApiRoles(route, method);
   if (routeRoles) return routeRoles;
+  if (route === '/api/assistant') {
+    return new Set(['shop', 'pickup_driver', 'delivery_driver', 'accountant', 'director', 'fleet_manager', 'warehouse_manager']);
+  }
   if (route === '/api/map/reverse') return new Set(['shop']);
   if (route === '/api/map/route') {
     return new Set(['shop', 'warehouse_manager', 'fleet_manager', 'director', ...driverRoles]);
@@ -2522,6 +2526,50 @@ app.post('/api/chat/ai', (req, res) => {
       );
     }
   });
+});
+
+// Trợ lý nội bộ: giới hạn 10 câu/phút mỗi người để không cạn hạn mức AI.
+const luotHoiTroLy = new Map();
+app.post('/api/assistant', async (req, res) => {
+  const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+  if (!message || message.length > 1000) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập câu hỏi (tối đa 1000 ký tự).' });
+  }
+  const now = Date.now();
+  const recent = (luotHoiTroLy.get(req.authUser.id) || []).filter((time) => now - time < 60000);
+  if (recent.length >= 10) {
+    return res.status(429).json({ success: false, message: 'Bạn hỏi hơi nhanh, vui lòng đợi một phút.' });
+  }
+  luotHoiTroLy.set(req.authUser.id, [...recent, now]);
+
+  // Gọi lại API của chính server bằng token người dùng để giữ nguyên phân quyền.
+  const goiApi = async (path) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+      headers: { Authorization: req.headers.authorization },
+      signal: AbortSignal.timeout(10000)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || `API lỗi ${response.status}`);
+    return result.data;
+  };
+  const goiAI = async (messages, tools) => {
+    const result = await goiNhaCungCap({ messages, tools, temperature: 0.2, max_tokens: 1500 });
+    return result?.choices?.[0]?.message || {};
+  };
+
+  try {
+    const reply = await hoiTroLy({
+      role: req.authRole,
+      message,
+      history: Array.isArray(req.body.history) ? req.body.history : [],
+      goiAI,
+      goiApi
+    });
+    res.json({ success: true, data: { reply: boMarkdown(reply).slice(0, 4000) } });
+  } catch (error) {
+    console.error('Trợ lý nội bộ lỗi:', error.message);
+    res.status(502).json({ success: false, message: 'Trợ lý đang bận, vui lòng thử lại sau ít phút.' });
+  }
 });
 
 // =========================================

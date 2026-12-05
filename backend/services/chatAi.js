@@ -11,7 +11,7 @@ function boMarkdown(text) {
     .trim();
 }
 
-async function getConfiguredChatAiReply(message, history) {
+async function goiNhaCungCap(payload) {
   const apiKey = process.env.CHAT_AI_API_KEY?.trim();
   if (!apiKey) {
     const error = new Error('Trợ lý AI chưa được cấu hình. Hãy thêm CHAT_AI_API_KEY vào môi trường backend.');
@@ -39,22 +39,7 @@ async function getConfiguredChatAiReply(message, history) {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({
-      model,
-      temperature: 0.4,
-      max_tokens: 1500,
-      messages: [
-        {
-          role: 'system',
-          content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ. Chỉ viết văn bản thuần, không dùng Markdown (không dùng **, #, bảng hay dấu `); nếu cần liệt kê thì đánh số 1, 2, 3 hoặc dùng dấu gạch đầu dòng.'
-        },
-        ...history.filter((item) => String(item.message || '').trim()).map((item) => ({
-          role: item.sender_type === 'bot' ? 'assistant' : 'user',
-          content: item.message
-        })),
-        { role: 'user', content: message }
-      ]
-    }),
+    body: JSON.stringify({ model, ...payload }),
       signal: AbortSignal.timeout(20000)
     });
   } catch (error) {
@@ -82,6 +67,25 @@ async function getConfiguredChatAiReply(message, history) {
     }
     throw new Error(`Nhà cung cấp AI từ chối yêu cầu (mã ${response.status}). Vui lòng kiểm tra API key, model và endpoint.`);
   }
+  return result;
+}
+
+async function getConfiguredChatAiReply(message, history) {
+  const result = await goiNhaCungCap({
+      temperature: 0.4,
+      max_tokens: 1500,
+      messages: [
+        {
+          role: 'system',
+          content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ. Chỉ viết văn bản thuần, không dùng Markdown (không dùng **, #, bảng hay dấu `); nếu cần liệt kê thì đánh số 1, 2, 3 hoặc dùng dấu gạch đầu dòng.'
+        },
+        ...history.filter((item) => String(item.message || '').trim()).map((item) => ({
+          role: item.sender_type === 'bot' ? 'assistant' : 'user',
+          content: item.message
+        })),
+        { role: 'user', content: message }
+      ]
+  });
   const reply = result?.choices?.[0]?.message?.content;
   if (typeof reply !== 'string' || !reply.trim()) {
     throw new Error('Dịch vụ AI chưa trả về câu trả lời. Vui lòng thử lại.');
@@ -89,4 +93,4 @@ async function getConfiguredChatAiReply(message, history) {
   return boMarkdown(reply).slice(0, 4000);
 }
 
-module.exports = { getConfiguredChatAiReply };
+module.exports = { getConfiguredChatAiReply, goiNhaCungCap, boMarkdown };

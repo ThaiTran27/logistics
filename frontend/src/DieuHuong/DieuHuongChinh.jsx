@@ -28,6 +28,7 @@ import { getWorkspacePath, normalizeRole } from '../utils/workspaceRoutes.js';
 
 import BaoVeTuyenDuong from './BaoVeTuyenDuong';
 import RouteErrorBoundary from './RouteErrorBoundary';
+import TroLyAI from '../Layouts/TroLyAI';
 
 function UocTinhCuocPhi() {
   const [trongLuong, setTrongLuong] = useState(2.5);
@@ -369,6 +370,9 @@ export default function DieuHuongChinh() {
       <Route path="*" element={<KhongTimThay />} />
     </Routes>
     </RouteErrorBoundary>
+    {['/cua-hang', '/tai-xe', '/ke-toan', '/dieu-hanh', '/kho', '/quan-ly-kho'].includes(location.pathname)
+      && allowedRolesByPath[location.pathname].includes(normalizedUserRole)
+      && <TroLyAI key={location.pathname} role={normalizedUserRole} trang={location.pathname} />}
     {showAttendanceShortcut && (
       <Link
         to="/cham-cong"
