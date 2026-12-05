@@ -624,15 +624,18 @@ function MotorcycleDriverApp() {
       const activeStatuses = isPickupDriver
         ? ['picking', 'picked_up', 'transferring_to_central', 'transferring_to_destination']
         : ['at_central_warehouse', 'at_destination_warehouse', 'delivering', 'returning'];
+      // Mở lại app giữa chừng thì phát GPS tiếp cho đơn đang di chuyển, nếu không shop và khách thấy vị trí đứng yên.
+      const movingStatuses = ['delivering', 'picking', 'picked_up', 'returning', 'transferring_to_central', 'transferring_to_destination'];
+      const movingOrder = movingStatuses
+        .map((status) => data.data.find((item) => item.status === status && activeStatuses.includes(status)))
+        .find(Boolean);
+      if (movingOrder) batDauPhatToaDo(movingOrder.id, movingOrder.tracking_code);
       const firstActiveOrder = data.data.find((item) => activeStatuses.includes(item.status));
       if (firstActiveOrder) {
         const routeRes = await fetch(`/api/orders/${firstActiveOrder.id}/route`);
         const routeData = await routeRes.json();
         if (routeRes.ok && routeData.success) {
           setRouteInfo(routeData.data || null);
-          if (['transferring_to_central', 'transferring_to_destination', 'returning'].includes(firstActiveOrder.status)) {
-            batDauPhatToaDo(firstActiveOrder.id, firstActiveOrder.tracking_code);
-          }
         }
       }
     } catch (error) {

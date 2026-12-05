@@ -805,9 +805,10 @@ io.on('connection', (socket) => {
          OR (o.central_transfer_shipper_id = ? AND o.status = 'transferring_to_central')
          OR (o.destination_transfer_shipper_id = ? AND o.status = 'transferring_to_destination')
          OR (o.delivery_shipper_id = ? AND o.status = 'delivering')
+         OR (o.return_shipper_id = ? AND o.status = 'returning')
        )
        LIMIT 1`,
-      [authUser.id, latitude, longitude, payload.route_status || 'moving', orderId, authUser.id, authUser.id, authUser.id, authUser.id],
+      [authUser.id, latitude, longitude, payload.route_status || 'moving', orderId, authUser.id, authUser.id, authUser.id, authUser.id, authUser.id],
       (err, result) => {
         if (err) {
           console.error('Lỗi lưu vị trí tài xế realtime:', err);
@@ -2553,7 +2554,12 @@ app.post('/api/assistant', async (req, res) => {
     return result.data;
   };
   const goiAI = async (messages, tools) => {
-    const result = await goiNhaCungCap({ messages, tools, temperature: 0.2, max_tokens: 1500 });
+    const goi = () => goiNhaCungCap({ messages, tools, temperature: 0.2, max_tokens: 1500 });
+    // Model đôi khi soạn lời gọi công cụ sai và bị nhà cung cấp trả 400; thử lại một lần.
+    const result = await goi().catch((error) => {
+      if (!error.message.includes('(mã 400)')) throw error;
+      return goi();
+    });
     return result?.choices?.[0]?.message || {};
   };
 
@@ -4670,7 +4676,8 @@ function getDriverRoutePayload(driverId, mode, callback) {
         order_ids: group.orderIds,
         stop_sequence: Math.min(...group.orders.map((order) => Number(order.stop_sequence || 0))),
         tracking_codes: group.orders.map((order) => order.tracking_code),
-        cod_to_collect: group.orders.reduce((total, order) => total
+        // Chặng hoàn hàng trả về shop nên không thu tiền.
+        cod_to_collect: group.orders.filter((order) => order.task_type !== 'return').reduce((total, order) => total
           + Number(order.cod_amount || 0)
           + (order.fee_payer === 'receiver' ? Number(order.shipping_fee || 0) : 0), 0),
         eta: group.orders.find((order) => order.planned_eta)?.planned_eta || null,
