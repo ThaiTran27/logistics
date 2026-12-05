@@ -7,6 +7,7 @@ import Barcode from 'react-barcode';
 
 import LogisticsRouteMap from '../../components/maps/LogisticsRouteMap.jsx';
 import MapPlacePickerModal from '../../components/maps/MapPlacePickerModal.jsx';
+import useRoadDirections from '../../components/maps/useRoadDirections.js';
 import {
   GOVAP_MAP_CENTER,
   isWithinGovapServiceArea
@@ -32,28 +33,28 @@ const normalizeImportHeader = (value) => String(value || '')
 function LiveTrackingMap({ route, driverLocation }) {
   const routePoints = [route?.pickup, route?.warehouse, route?.delivery]
     .filter((point) => Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lng)))
-    .map((point) => [Number(point.lat), Number(point.lng)]);
-  const origin = driverLocation
-    ? `${driverLocation.lat},${driverLocation.lng}`
-    : routePoints[0]
-      ? `${routePoints[0][0]},${routePoints[0][1]}`
-      : undefined;
-  const destination = routePoints[routePoints.length - 1]
-    ? `${routePoints[routePoints.length - 1][0]},${routePoints[routePoints.length - 1][1]}`
-    : origin;
-  const waypoints = routePoints.slice(driverLocation ? 0 : 1, -1).map((point) => `${point[0]},${point[1]}`);
+    .map((point) => `${Number(point.lat)},${Number(point.lng)}`);
+  // Đường chạy theo đường thật qua các điểm của đơn; vị trí tài xế là một chấm di chuyển riêng.
+  const { directions, error } = useRoadDirections(routePoints);
+  const driverMarkers = driverLocation
+    ? [{ id: 'driver-live', position: [Number(driverLocation.lat), Number(driverLocation.lng)], type: 'driver', title: 'Vị trí tài xế' }]
+    : [];
 
   return (
-    <LogisticsRouteMap
-      origin={origin}
-      destination={destination}
-      waypoints={waypoints}
-      originType={driverLocation ? 'driver' : 'pickup'}
-      center={GOVAP_MAP_CENTER}
-      zoom={13}
-      className="h-72 w-full rounded-2xl"
-      title="Bản đồ theo dõi tài xế"
-    />
+    <div>
+      <LogisticsRouteMap
+        origin={routePoints[0]}
+        destination={routePoints[routePoints.length - 1]}
+        waypoints={routePoints.slice(1, -1)}
+        markers={driverMarkers}
+        routeGeometry={directions?.geometry || null}
+        center={GOVAP_MAP_CENTER}
+        zoom={13}
+        className="h-72 w-full rounded-2xl"
+        title="Bản đồ theo dõi tài xế"
+      />
+      {error && <p className="px-3 py-1 text-xs font-semibold text-amber-700">Chưa lấy được đường đi, đang nối thẳng các điểm.</p>}
+    </div>
   );
 }
 
