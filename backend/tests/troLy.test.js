@@ -10,7 +10,7 @@ describe('trợ lý nội bộ', () => {
     expect(ten('shop')).toEqual(['don_hang_cua_shop', 'hang_hoan_cho_nhan']);
     expect(ten('delivery_driver')).toEqual(['lo_trinh_hom_nay', 'tien_cod_phai_nop']);
     expect(ten('accountant')).toContain('cong_no_phai_tra_shop');
-    expect(ten('warehouse_manager')).toEqual(['don_can_xu_ly', 'su_co_dang_mo']);
+    expect(ten('warehouse_manager')).toEqual(['don_can_xu_ly', 'su_co_dang_mo', 'de_xuat_phan_cong']);
     expect(ten('fleet_manager')).toContain('tu_dong_dieu_phoi');
     expect(ten('customer')).toEqual([]);
   });
@@ -29,6 +29,22 @@ describe('trợ lý nội bộ', () => {
     const toolMessage = goiAI.mock.calls[1][0].find((item) => item.role === 'tool');
     expect(toolMessage.content).toContain('VTP1');
     expect(toolMessage.content).not.toContain('0900000000');
+  });
+
+  it('phân công chỉ tạo đề xuất, không ghi dữ liệu', async () => {
+    const goiApi = vi.fn(async (path) => (path === '/api/orders'
+      ? [{ id: 7, tracking_code: 'VTP1', status: 'pending' }]
+      : [{ id: 3, full_name: 'Trần Văn Bình' }]));
+    const goiAI = vi.fn()
+      .mockResolvedValueOnce(goiCongCu('de_xuat_phan_cong', '{"ma_van_don":"vtp1","ten_tai_xe":"binh"}'))
+      .mockResolvedValueOnce({ content: 'Bạn bấm Xác nhận nhé.' });
+    const deXuat = [];
+
+    await hoiTroLy({ role: 'fleet_manager', message: 'Giao VTP1 cho Bình', goiAI, goiApi, deXuat });
+    expect(deXuat).toEqual([expect.objectContaining({
+      method: 'PUT', path: '/api/orders/7/assign', body: { shipper_id: 3, task_type: 'pickup' }
+    })]);
+    expect(goiApi.mock.calls.map(([path]) => path)).toEqual(['/api/orders', '/api/shippers?type=pickup']);
   });
 
   it('không chạy chức năng của vai trò khác dù AI yêu cầu', async () => {

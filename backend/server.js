@@ -2558,14 +2558,16 @@ app.post('/api/assistant', async (req, res) => {
   };
 
   try {
+    const deXuat = [];
     const reply = await hoiTroLy({
+      deXuat,
       role: req.authRole,
       message,
       history: Array.isArray(req.body.history) ? req.body.history : [],
       goiAI,
       goiApi
     });
-    res.json({ success: true, data: { reply: boMarkdown(reply).slice(0, 4000) } });
+    res.json({ success: true, data: { reply: boMarkdown(reply).slice(0, 4000), actions: deXuat.slice(0, 5) } });
   } catch (error) {
     console.error('Trợ lý nội bộ lỗi:', error.message);
     res.status(502).json({ success: false, message: 'Trợ lý đang bận, vui lòng thử lại sau ít phút.' });
