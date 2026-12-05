@@ -48,6 +48,16 @@ describe('configured chat AI provider', () => {
     ]);
   });
 
+  it('strips markdown symbols from the reply', async () => {
+    vi.stubEnv('CHAT_AI_API_KEY', 'test-key');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '## Cước phí\n* **Tiêu chuẩn**: `24h`' } }] })
+    }));
+
+    await expect(getConfiguredChatAiReply('Cước?', [])).resolves.toBe('Cước phí\n- Tiêu chuẩn: 24h');
+  });
+
   it.each([
     [401, 'API key AI không hợp lệ hoặc không có quyền sử dụng dịch vụ.'],
     [404, 'Không tìm thấy model hoặc endpoint AI. Vui lòng kiểm tra CHAT_AI_BASE_URL và CHAT_AI_MODEL.'],
