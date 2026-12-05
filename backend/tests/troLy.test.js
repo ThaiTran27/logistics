@@ -7,7 +7,7 @@ const goiCongCu = (name, args = '{}') => ({ tool_calls: [{ id: 'c1', type: 'func
 describe('trợ lý nội bộ', () => {
   it('mỗi vai trò chỉ thấy chức năng của mình', () => {
     const ten = (role) => congCuTheoVaiTro(role).map(([name]) => name);
-    expect(ten('shop')).toEqual(['don_hang_cua_shop', 'hang_hoan_cho_nhan']);
+    expect(ten('shop')).toEqual(['don_hang_cua_shop', 'hang_hoan_cho_nhan', 'dien_san_don']);
     expect(ten('delivery_driver')).toEqual(['lo_trinh_hom_nay', 'tien_cod_phai_nop']);
     expect(ten('accountant')).toContain('cong_no_phai_tra_shop');
     expect(ten('warehouse_manager')).toEqual(['don_can_xu_ly', 'su_co_dang_mo', 'de_xuat_phan_cong']);
@@ -45,6 +45,18 @@ describe('trợ lý nội bộ', () => {
       method: 'PUT', path: '/api/orders/7/assign', body: { shipper_id: 3, task_type: 'pickup' }
     })]);
     expect(goiApi.mock.calls.map(([path]) => path)).toEqual(['/api/orders', '/api/shippers?type=pickup']);
+  });
+
+  it('điền sẵn đơn không gọi API và bỏ giá trị sai', async () => {
+    const goiApi = vi.fn();
+    const goiAI = vi.fn()
+      .mockResolvedValueOnce(goiCongCu('dien_san_don', '{"ten_nguoi_nhan":"Lan","so_dien_thoai":"abc","can_nang_kg":2,"tien_cod":200000}'))
+      .mockResolvedValueOnce({ content: 'Đã soạn.' });
+    const deXuat = [];
+
+    await hoiTroLy({ role: 'shop', message: 'Gửi cho Lan', goiAI, goiApi, deXuat });
+    expect(goiApi).not.toHaveBeenCalled();
+    expect(deXuat[0].form).toEqual({ receiver_name: 'Lan', weight_kg: '2', cod_amount: '200000' });
   });
 
   it('không chạy chức năng của vai trò khác dù AI yêu cầu', async () => {
