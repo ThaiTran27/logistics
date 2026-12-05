@@ -37,7 +37,7 @@ async function getConfiguredChatAiReply(message, history) {
           role: 'system',
           content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ.'
         },
-        ...history.map((item) => ({
+        ...history.filter((item) => String(item.message || '').trim()).map((item) => ({
           role: item.sender_type === 'bot' ? 'assistant' : 'user',
           content: item.message
         })),
@@ -54,7 +54,9 @@ async function getConfiguredChatAiReply(message, history) {
   }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
-    console.error('Nhà cung cấp chatbot trả lỗi:', response.status, result?.error?.message || 'No response body');
+    // Gemini (endpoint kiểu OpenAI) bọc lỗi trong một mảng.
+    const detail = (Array.isArray(result) ? result[0] : result)?.error?.message;
+    console.error('Nhà cung cấp chatbot trả lỗi:', response.status, `model=${model}`, `host=${endpoint.host}`, detail || 'No response body');
     if (response.status === 401 || response.status === 403) {
       throw new Error('API key AI không hợp lệ hoặc không có quyền sử dụng dịch vụ.');
     }
@@ -67,7 +69,7 @@ async function getConfiguredChatAiReply(message, history) {
     if (response.status >= 500) {
       throw new Error('Nhà cung cấp AI đang gặp sự cố. Vui lòng thử lại sau.');
     }
-    throw new Error('Nhà cung cấp AI từ chối yêu cầu. Vui lòng kiểm tra cấu hình model và endpoint.');
+    throw new Error(`Nhà cung cấp AI từ chối yêu cầu (mã ${response.status}). Vui lòng kiểm tra API key, model và endpoint.`);
   }
   const reply = result?.choices?.[0]?.message?.content;
   if (typeof reply !== 'string' || !reply.trim()) {
