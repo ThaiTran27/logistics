@@ -245,6 +245,48 @@ Object.assign(CONG_CU, {
   }
 });
 
+// Điền sẵn form tạo đơn: không gọi API, shop tự chọn điểm giao trên bản đồ và bấm tạo.
+CONG_CU.dien_san_don = {
+  roles: ['shop'],
+  description: 'Điền sẵn form tạo đơn từ thông tin người dùng nói. Dùng khi họ muốn tạo đơn hoặc gửi hàng. Chỉ điền thông tin người dùng đã nêu, không tự nghĩ ra.',
+  parameters: thamSo({
+    ten_nguoi_nhan: { type: 'string' },
+    so_dien_thoai: { type: 'string' },
+    dia_chi_giao: { type: 'string' },
+    can_nang_kg: { type: 'number' },
+    tien_cod: { type: 'number', description: 'đồng' },
+    gia_tri_hang: { type: 'number', description: 'đồng' },
+    dich_vu: { type: 'string', enum: ['economy', 'standard', 'express'] },
+    de_vo: { type: 'boolean' },
+    nguoi_tra_cuoc: { type: 'string', enum: ['sender', 'receiver'] }
+  }),
+  async run(goiApi, args, deXuat) {
+    const form = {};
+    const dong = [];
+    const them = (field, value, nhan) => { form[field] = value; dong.push(nhan); };
+    const chu = (value) => (typeof value === 'string' ? value.trim().slice(0, 200) : '');
+    const so = (value) => (value !== null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
+
+    if (chu(args.ten_nguoi_nhan)) them('receiver_name', chu(args.ten_nguoi_nhan), `Người nhận: ${chu(args.ten_nguoi_nhan)}`);
+    const phone = chu(args.so_dien_thoai).replace(/[\s.-]/g, '');
+    if (/^\+?\d{9,12}$/.test(phone)) them('receiver_phone', phone, `Điện thoại: ${phone}`);
+    if (so(args.can_nang_kg) > 0) them('weight_kg', String(so(args.can_nang_kg)), `Cân nặng: ${so(args.can_nang_kg)} kg`);
+    if (so(args.tien_cod) !== null) them('cod_amount', String(Math.round(so(args.tien_cod))), `COD: ${Math.round(so(args.tien_cod)).toLocaleString('vi-VN')} đ`);
+    if (so(args.gia_tri_hang) !== null) them('item_value', String(Math.round(so(args.gia_tri_hang))), `Giá trị hàng: ${Math.round(so(args.gia_tri_hang)).toLocaleString('vi-VN')} đ`);
+    const dichVu = { economy: 'Tiết kiệm', standard: 'Nhanh', express: 'Hỏa tốc' }[args.dich_vu];
+    if (dichVu) them('service_type', args.dich_vu, `Dịch vụ: ${dichVu}`);
+    if (typeof args.de_vo === 'boolean') them('is_fragile', args.de_vo, `Hàng dễ vỡ: ${args.de_vo ? 'có' : 'không'}`);
+    if (['sender', 'receiver'].includes(args.nguoi_tra_cuoc)) them('fee_payer', args.nguoi_tra_cuoc, `Cước do ${args.nguoi_tra_cuoc === 'sender' ? 'shop' : 'người nhận'} trả`);
+
+    if (!dong.length) return { loi: 'Chưa có thông tin nào để điền, hãy hỏi tên, số điện thoại, địa chỉ, cân nặng.' };
+    const diaChi = chu(args.dia_chi_giao);
+    dong.push(`Cần tự chọn điểm giao trên bản đồ${diaChi ? `: ${diaChi}` : ''}`);
+    dong.push('Kích thước kiện và các ô còn lại hãy kiểm tra trên form.');
+    deXuat.push({ loai: 'dien_don', tieu_de: 'Điền sẵn đơn hàng', chi_tiet: dong, form });
+    return { ...daLapDeXuat, thong_tin_con_thieu: ['ten_nguoi_nhan', 'so_dien_thoai', 'can_nang_kg', 'dia_chi_giao'].filter((key) => !args[key]) };
+  }
+};
+
 const congCuTheoVaiTro = (role) => Object.entries(CONG_CU).filter(([, tool]) => tool.roles.includes(role));
 
 const LOI_DAN = (role) => `Bạn là trợ lý nội bộ của Smart Logistics, đang hỗ trợ người dùng có vai trò "${role}". Hôm nay là ${ngayVietNam()} (giờ Việt Nam).

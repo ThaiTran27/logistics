@@ -3,7 +3,7 @@ import { Send, Sparkles, X } from 'lucide-react';
 import { API_URL, apiFetch } from '../utils/apiFetch';
 
 const GOI_Y = {
-  shop: ['Đơn nào đang chờ lấy hàng?', 'Tổng quan đơn hàng của tôi', 'Có hàng hoàn nào chưa nhận không?'],
+  shop: ['Tạo đơn gửi chị Lan 0901234567, 2kg, thu hộ 200000', 'Đơn nào đang chờ lấy hàng?', 'Tổng quan đơn hàng của tôi', 'Có hàng hoàn nào chưa nhận không?'],
   pickup_driver: ['Hôm nay tôi còn mấy điểm lấy?', 'Điểm tiếp theo ở đâu?'],
   delivery_driver: ['Hôm nay tôi còn mấy đơn?', 'Điểm tiếp theo ở đâu?', 'Hôm nay tôi phải nộp bao nhiêu COD?'],
   fleet_manager: ['Đơn nào chưa có tài xế?', 'Tự động điều phối có gì cần xử lý?', 'Có sự cố nào đang mở không?'],
@@ -56,7 +56,13 @@ export default function TroLyAI({ role, trang }) {
   const capNhat = (index, thayDoi) => setTinNhan((cu) => cu.map((item, i) => (i === index ? { ...item, ...thayDoi } : item)));
 
   const xacNhan = async (index) => {
-    const { method, path, body } = tinNhan[index].deXuat;
+    const { loai, form, method, path, body } = tinNhan[index].deXuat;
+    if (loai === 'dien_don') {
+      window.dispatchEvent(new CustomEvent('tro-ly-dien-don', { detail: form }));
+      capNhat(index, { trangThai: 'xong', ketQua: 'Đã điền vào form. Chọn điểm giao, kiểm tra rồi bấm tạo đơn.' });
+      setMo(false);
+      return;
+    }
     capNhat(index, { trangThai: 'dang' });
     try {
       const response = await apiFetch(`${API_URL}${path}`, {
@@ -95,7 +101,7 @@ export default function TroLyAI({ role, trang }) {
                 {item.deXuat.chi_tiet.map((dong) => <p key={dong} className="text-xs">{dong}</p>)}
                 {item.trangThai === 'cho' && (
                   <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={() => xacNhan(index)} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white">Xác nhận</button>
+                    <button type="button" onClick={() => xacNhan(index)} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white">{item.deXuat.loai === 'dien_don' ? 'Điền vào form' : 'Xác nhận'}</button>
                     <button type="button" onClick={() => capNhat(index, { trangThai: 'bo', ketQua: 'Đã bỏ đề xuất.' })} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold">Bỏ</button>
                   </div>
                 )}

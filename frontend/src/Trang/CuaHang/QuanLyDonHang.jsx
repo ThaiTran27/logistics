@@ -90,6 +90,20 @@ export default function QuanLyDonHang() {
   });
   const [vehicleSelectionMode, setVehicleSelectionMode] = useState('automatic');
   const [locationPickerType, setLocationPickerType] = useState(null);
+  // Trợ lý AI điền sẵn form. Xóa điểm giao cũ để không gửi nhầm sang địa chỉ của người trước.
+  useEffect(() => {
+    const dienDon = (event) => {
+      setForm((current) => ({
+        ...current,
+        receiver_name: '', receiver_phone: '', customer_email: '', cod_amount: '',
+        receiver_address: '', receiver_lat: null, receiver_lng: null, receiver_location_verified: false,
+        ...event.detail
+      }));
+      setTabHienTai('taodon');
+    };
+    window.addEventListener('tro-ly-dien-don', dienDon);
+    return () => window.removeEventListener('tro-ly-dien-don', dienDon);
+  }, []);
 
   const [shippingFee, setShippingFee] = useState(0); // ước tính tại trình duyệt (dự phòng khi chưa có báo giá)
   // Báo giá từ server theo bảng giá hiện hành — đúng bằng giá sẽ lưu vào đơn.
