@@ -1,5 +1,16 @@
 'use strict';
 
+// Khung chat chỉ hiện chữ thuần, nên bỏ ký hiệu Markdown nếu model vẫn chèn vào.
+function boMarkdown(text) {
+  return text
+    .replace(/\*\*|__|`/g, '')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/^([ \t]*)\*[ \t]+/gm, '$1- ')
+    .replace(/^[ \t]*\|?[ \t:|-]*-{3,}[ \t:|-]*$\n?/gm, '')
+    .replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (_, row) => row.split('|').map((cell) => cell.trim()).join(' - '))
+    .trim();
+}
+
 async function getConfiguredChatAiReply(message, history) {
   const apiKey = process.env.CHAT_AI_API_KEY?.trim();
   if (!apiKey) {
@@ -31,11 +42,11 @@ async function getConfiguredChatAiReply(message, history) {
     body: JSON.stringify({
       model,
       temperature: 0.4,
-      max_tokens: 500,
+      max_tokens: 1500,
       messages: [
         {
           role: 'system',
-          content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ.'
+          content: 'Bạn là trợ lý CSKH Smart Logistics, trả lời bằng tiếng Việt rõ ràng, ngắn gọn và lịch sự. Chỉ hướng dẫn các nghiệp vụ giao nhận, tạo đơn, cước phí, trạng thái vận đơn, COD và hàng hoàn. Không yêu cầu hoặc tiết lộ mật khẩu, thông tin đăng nhập, dữ liệu thanh toán hay thông tin cá nhân nhạy cảm. Không tự khẳng định thông tin vận đơn nếu chưa được tra cứu bằng công cụ. Chỉ viết văn bản thuần, không dùng Markdown (không dùng **, #, bảng hay dấu `); nếu cần liệt kê thì đánh số 1, 2, 3 hoặc dùng dấu gạch đầu dòng.'
         },
         ...history.filter((item) => String(item.message || '').trim()).map((item) => ({
           role: item.sender_type === 'bot' ? 'assistant' : 'user',
@@ -75,7 +86,7 @@ async function getConfiguredChatAiReply(message, history) {
   if (typeof reply !== 'string' || !reply.trim()) {
     throw new Error('Dịch vụ AI chưa trả về câu trả lời. Vui lòng thử lại.');
   }
-  return reply.trim().slice(0, 4000);
+  return boMarkdown(reply).slice(0, 4000);
 }
 
 module.exports = { getConfiguredChatAiReply };
