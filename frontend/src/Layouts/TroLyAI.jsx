@@ -28,7 +28,7 @@ export default function TroLyAI({ role, trang }) {
   const hoi = async (cauHoi) => {
     const message = cauHoi.trim();
     if (!message || dangHoi) return;
-    const history = tinNhan.slice(-6);
+    const history = tinNhan.filter((item) => item.role !== 'action').slice(-6);
     setTinNhan((cu) => [...cu, { role: 'user', content: message }]);
     setNoiDung('');
     setLoi('');
@@ -41,11 +41,34 @@ export default function TroLyAI({ role, trang }) {
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Trợ lý chưa thể trả lời.');
-      setTinNhan((cu) => [...cu, { role: 'assistant', content: result.data.reply }]);
+      setTinNhan((cu) => [
+        ...cu,
+        { role: 'assistant', content: result.data.reply },
+        ...(result.data.actions || []).map((deXuat) => ({ role: 'action', deXuat, trangThai: 'cho' }))
+      ]);
     } catch (error) {
       setLoi(error.message);
     } finally {
       setDangHoi(false);
+    }
+  };
+
+  const capNhat = (index, thayDoi) => setTinNhan((cu) => cu.map((item, i) => (i === index ? { ...item, ...thayDoi } : item)));
+
+  const xacNhan = async (index) => {
+    const { method, path, body } = tinNhan[index].deXuat;
+    capNhat(index, { trangThai: 'dang' });
+    try {
+      const response = await apiFetch(`${API_URL}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Không thực hiện được.');
+      capNhat(index, { trangThai: 'xong', ketQua: result.message || 'Đã thực hiện. Tải lại trang để thấy thay đổi.' });
+    } catch (error) {
+      capNhat(index, { trangThai: 'loi', ketQua: error.message });
     }
   };
 
@@ -58,7 +81,7 @@ export default function TroLyAI({ role, trang }) {
           <header className="flex items-center justify-between bg-gradient-to-r from-blue-700 to-indigo-700 px-4 py-3 text-white">
             <div>
               <p className="text-sm font-black">Trợ lý AI</p>
-              <p className="text-[11px] text-blue-200">Tra cứu dữ liệu của bạn, chưa thay đổi gì</p>
+              <p className="text-[11px] text-blue-200">Chỉ thay đổi dữ liệu khi bạn bấm Xác nhận</p>
             </div>
             <button type="button" aria-label="Đóng trợ lý" onClick={() => setMo(false)} className="rounded-full p-2 hover:bg-white/15">
               <X size={18} />
@@ -66,11 +89,24 @@ export default function TroLyAI({ role, trang }) {
           </header>
 
           <div className="flex-1 space-y-2 overflow-y-auto bg-slate-50 p-3" aria-live="polite">
-            {tinNhan.map((item, index) => (
+            {tinNhan.map((item, index) => (item.role === 'action' ? (
+              <div key={index} className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-slate-800">
+                <p className="font-black">{item.deXuat.tieu_de}</p>
+                {item.deXuat.chi_tiet.map((dong) => <p key={dong} className="text-xs">{dong}</p>)}
+                {item.trangThai === 'cho' && (
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={() => xacNhan(index)} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white">Xác nhận</button>
+                    <button type="button" onClick={() => capNhat(index, { trangThai: 'bo', ketQua: 'Đã bỏ đề xuất.' })} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold">Bỏ</button>
+                  </div>
+                )}
+                {item.trangThai === 'dang' && <p className="mt-2 text-xs font-bold">Đang thực hiện…</p>}
+                {item.ketQua && <p className={`mt-2 text-xs font-bold ${item.trangThai === 'loi' ? 'text-red-600' : 'text-emerald-700'}`}>{item.ketQua}</p>}
+              </div>
+            ) : (
               <p key={index} className={`w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${item.role === 'user' ? 'ml-auto bg-blue-600 text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>
                 {item.content}
               </p>
-            ))}
+            )))}
             {dangHoi && <p className="text-xs font-medium text-slate-500">Đang xem dữ liệu…</p>}
             {loi && <p className="text-xs font-bold text-red-600">{loi}</p>}
             <div ref={cuoiRef} />
