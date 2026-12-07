@@ -44,7 +44,7 @@ const dichVu = [
     description: 'Kho trung tâm phân loại tự động tại Gò Vấp với quy trình kiểm soát vị trí bin kệ và niêm phong bao kiện.',
     details: [
       'Kiểm đếm tự động qua cổng quét mã vạch tốc độ cao',
-      'Quản lý vị trí lưu kho theo mã Bin/Kệ chính xác 100%',
+      'Hỗ trợ quản lý vị trí lưu kho theo mã Bin/Kệ',
       'Kiểm kê định kỳ chống thất lạc và hư hỏng hàng hóa',
       'Đội ngũ bảo vệ và camera giám sát 24/7'
     ],

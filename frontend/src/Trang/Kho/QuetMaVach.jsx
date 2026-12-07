@@ -41,7 +41,6 @@ export default function QuetMaVach() {
   const [binLocations, setBinLocations] = useState([]);
   const [selectedBinCode, setSelectedBinCode] = useState('');
   const [binCodeDraft, setBinCodeDraft] = useState('');
-  const [binNameDraft, setBinNameDraft] = useState('');
   const [creatingBin, setCreatingBin] = useState(false);
   const [auditId, setAuditId] = useState(null);
   const [auditScanCode, setAuditScanCode] = useState('');
@@ -225,12 +224,11 @@ export default function QuetMaVach() {
       const response = await fetch('/api/warehouse/bin-locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ warehouse_id: Number(warehouseId), bin_code: binCodeDraft, bin_name: binNameDraft })
+        body: JSON.stringify({ warehouse_id: Number(warehouseId), bin_code: binCodeDraft, bin_name: `Kệ ${binCodeDraft}` })
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không tạo được vị trí kệ.');
       setBinCodeDraft('');
-      setBinNameDraft('');
       setSelectedBinCode(data.data.bin_code);
       setThongBao({ loai: 'thanhcong', thongDiep: `Đã tạo vị trí kệ ${data.data.bin_code}.` });
       await taiViTriKe();
@@ -671,11 +669,7 @@ export default function QuetMaVach() {
       if (binData.matched) {
         setSelectedBinCode(binData.data.bin_code);
         setMaVuaDoc(binData.data.bin_code);
-        setThongBao({ loai: 'thanhcong', thongDiep: `Đã nhận diện kệ ${binData.data.bin_code} · ${binData.data.bin_name}. Bây giờ quét mã vận đơn.` });
-        return;
-      }
-      if (!selectedBinCode) {
-        setThongBao({ loai: 'loi', thongDiep: 'Quét mã vạch vị trí kệ trước, sau đó mới quét mã vận đơn.' });
+        setThongBao({ loai: 'thanhcong', thongDiep: `Đã nhận diện kệ ${binData.data.bin_code} · ${binData.data.bin_name}. Các kiện quét tiếp theo sẽ xếp vào kệ này.` });
         return;
       }
       const res = await fetch('/api/warehouse/scan', {
@@ -1365,24 +1359,36 @@ export default function QuetMaVach() {
               <p className="mt-1 font-black text-indigo-950">{selectedWarehouse?.name || 'Kho tổng Gò Vấp'}</p>
             </div>
             {warehouseId && (
-              <div className="mb-5 space-y-3 text-left">
-                <div className={`rounded-xl border p-3 ${selectedBinCode ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
-                  <p className="text-xs font-black uppercase text-slate-600">Vị trí lưu kho</p>
-                  {selectedBinCode ? (
-                    <>
-                      <p className="mt-1 text-sm font-bold text-emerald-800">Đang nhập vào {selectedBinCode} · {binLocations.find((bin) => bin.bin_code === selectedBinCode)?.bin_name}</p>
-                      <div className="mt-2 overflow-hidden rounded-lg bg-white p-2"><BarcodeLabel value={selectedBinCode} format="CODE128" height={64} margin={2} /></div>
-                    </>
-                  ) : (
-                    <p className="mt-1 text-xs text-amber-800">Quét mã vạch kệ bằng camera hoặc máy quét trước khi quét kiện hàng.</p>
-                  )}
+              <div className="mb-5 rounded-xl border border-slate-200 p-3 text-left">
+                <p className="text-xs font-black uppercase text-slate-600">Xếp vào kệ</p>
+                <p className="mt-1 text-xs text-slate-500">Chọn một lần, các kiện quét sau đó đều vào kệ này.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {[{ id: 0, bin_code: '', label: 'Không kệ' }, ...binLocations].map((bin) => (
+                    <button
+                      key={bin.id}
+                      type="button"
+                      title={bin.bin_name}
+                      aria-pressed={selectedBinCode === bin.bin_code}
+                      onClick={() => { setSelectedBinCode(bin.bin_code); inputRef.current?.focus(); }}
+                      className={`rounded-lg border px-3 py-2 text-sm font-black ${selectedBinCode === bin.bin_code ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'}`}
+                    >
+                      {bin.label || bin.bin_code}
+                    </button>
+                  ))}
                 </div>
-                <form onSubmit={taoViTriKe} className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 p-3">
-                  <p className="col-span-2 text-xs font-black uppercase text-slate-600">Tạo nhãn vị trí kệ mới</p>
-                  <input required maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,79}" value={binCodeDraft} onChange={(event) => setBinCodeDraft(event.target.value.toUpperCase())} placeholder="Mã kệ (A1-03)" className="min-w-0 rounded-lg border border-slate-200 p-2 text-sm uppercase" />
-                  <input required maxLength={120} value={binNameDraft} onChange={(event) => setBinNameDraft(event.target.value)} placeholder="Tên vị trí" className="min-w-0 rounded-lg border border-slate-200 p-2 text-sm" />
-                  <button type="submit" disabled={creatingBin} className="col-span-2 flex items-center justify-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-black text-white disabled:opacity-50"><Plus size={14} /> {creatingBin ? 'Đang tạo...' : 'Tạo mã và nhãn mã vạch'}</button>
-                </form>
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-xs font-bold text-indigo-700">+ Thêm kệ mới</summary>
+                  <form onSubmit={taoViTriKe} className="mt-2 flex gap-2">
+                    <input required maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,79}" value={binCodeDraft} onChange={(event) => setBinCodeDraft(event.target.value.toUpperCase())} placeholder="Mã kệ (C1)" title="Chữ không dấu, số, dấu chấm hoặc gạch ngang" className="min-w-0 flex-1 rounded-lg border border-slate-200 p-2 text-sm uppercase" />
+                    <button type="submit" disabled={creatingBin} className="flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-black text-white disabled:opacity-50"><Plus size={14} /> {creatingBin ? 'Đang tạo...' : 'Thêm'}</button>
+                  </form>
+                </details>
+                {selectedBinCode && (
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-xs font-bold text-indigo-700">Mã vạch của kệ {selectedBinCode}</summary>
+                    <div className="mt-2 overflow-hidden rounded-lg bg-white p-2"><BarcodeLabel value={selectedBinCode} format="CODE128" height={64} margin={2} /></div>
+                  </details>
+                )}
               </div>
             )}
 

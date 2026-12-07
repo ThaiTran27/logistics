@@ -5715,12 +5715,25 @@ app.get('/api/warehouse/bin-locations', (req, res) => {
   if (!Number.isInteger(warehouseId) || warehouseId <= 0) {
     return res.status(400).json({ success: false, message: 'Mã kho không hợp lệ.' });
   }
-  db.query(
+  const listBins = () => db.query(
     'SELECT id, warehouse_id, bin_code, bin_name FROM warehouse_bin_locations WHERE warehouse_id = ? AND is_active = 1 ORDER BY bin_code',
     [warehouseId],
     (err, rows) => {
       if (err) return res.status(500).json({ success: false, message: 'Không tải được danh sách vị trí kệ: ' + err.sqlMessage });
       res.json({ success: true, data: rows });
+    }
+  );
+  // Mỗi kho đang hoạt động luôn có sẵn bộ kệ cơ bản; INSERT IGNORE nên gọi lại không tạo trùng.
+  db.query(
+    `INSERT IGNORE INTO warehouse_bin_locations (warehouse_id, bin_code, bin_name)
+     SELECT w.id, k.code, CONCAT('Kệ ', k.code) FROM warehouses w
+     CROSS JOIN (SELECT 'A1' AS code UNION ALL SELECT 'A2' UNION ALL SELECT 'A3'
+       UNION ALL SELECT 'B1' UNION ALL SELECT 'B2' UNION ALL SELECT 'B3') k
+     WHERE w.id = ? AND w.is_active = 1`,
+    [warehouseId],
+    (seedErr) => {
+      if (seedErr) console.error('Không tạo được kệ mặc định:', seedErr.sqlMessage);
+      listBins();
     }
   );
 });
@@ -5987,8 +6000,8 @@ app.post('/api/warehouse/scan', (req, res) => {
   const { tracking_code, warehouse_id } = req.body;
   const binCode = String(req.body.bin_code || '').trim().toUpperCase();
   const crossDockRequested = req.body.cross_dock === true || req.body.cross_dock === 'true';
-  if (!String(tracking_code || '').trim() || (!crossDockRequested && !/^[A-Z0-9][A-Z0-9._-]{0,79}$/.test(binCode))) {
-    return res.status(400).json({ success: false, message: 'Quét mã vận đơn và mã vị trí kệ hợp lệ trước khi nhập kho.' });
+  if (!String(tracking_code || '').trim() || (binCode && !/^[A-Z0-9][A-Z0-9._-]{0,79}$/.test(binCode))) {
+    return res.status(400).json({ success: false, message: 'Mã vận đơn hoặc mã vị trí kệ không hợp lệ.' });
   }
   db.query('SELECT * FROM orders WHERE tracking_code = ?', [tracking_code], (err, results) => {
     if (err) return res.status(500).json({ success: false, message: err.sqlMessage });
@@ -6110,7 +6123,7 @@ app.post('/api/warehouse/scan', (req, res) => {
             actor: { id: Number(req.authUser.id), role: req.authRole },
             note: order.status === 'returning'
               ? `Kho xác nhận nhận hàng hoàn: ${order.fail_reason || ''}`.trim()
-              : crossDock ? 'Chuyển tải nhanh, không lưu kệ' : `Nhập kho tại vị trí ${binCode}`,
+              : crossDock ? 'Chuyển tải nhanh, không lưu kệ' : binId ? `Nhập kho tại vị trí ${binCode}` : 'Nhập kho',
             updates: {
               current_warehouse_id: targetWarehouseId,
               storage_bin_id: binId,
@@ -6127,7 +6140,7 @@ app.post('/api/warehouse/scan', (req, res) => {
             }
             return transition;
           }).then(() => {
-            const storageMessage = crossDock ? ' Đơn được chuyển thẳng đến khu xuất, không lưu kệ.' : ` Vị trí lưu kho: ${binCode}.`;
+            const storageMessage = crossDock ? ' Đơn được chuyển thẳng đến khu xuất, không lưu kệ.' : binId ? ` Vị trí lưu kho: ${binCode}.` : '';
             notifyUser(order.shop_id, order.id, 'Cập nhật luân chuyển vận đơn', `${targetMessage}${storageMessage}`);
             io.emit('order_status_changed', { order_id: Number(order.id), status: targetStatus });
             const safeOrder = redactDeliveryOtp([order])[0];
@@ -6136,8 +6149,8 @@ app.post('/api/warehouse/scan', (req, res) => {
             respondWithTransitionError(res, updateErr, 'Không thể quét nhập kho:');
           });
       };
-      if (crossDock) return saveInboundOrder(null);
-      if (!binCode) return res.status(400).json({ success: false, message: 'Quét mã vị trí kệ trước khi nhập kiện hàng vào kho.' });
+      // Kệ là tùy chọn: không chọn kệ thì vẫn nhập kho, chỉ không ghi vị trí.
+      if (crossDock || !binCode) return saveInboundOrder(null);
       db.query(
         'SELECT id FROM warehouse_bin_locations WHERE warehouse_id = ? AND bin_code = ? AND is_active = 1 LIMIT 1',
         [targetWarehouseId, binCode],
