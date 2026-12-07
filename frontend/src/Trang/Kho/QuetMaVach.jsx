@@ -263,15 +263,15 @@ export default function QuetMaVach() {
     }
   };
 
-  const quetKiemKe = async (event) => {
-    event.preventDefault();
-    if (!auditId || !auditScanCode.trim() || auditBusy) return;
+  const ghiNhanKiemKe = async (code) => {
+    const trackingCode = String(code || '').trim().toUpperCase();
+    if (!auditId || !trackingCode || auditBusy) return;
     setAuditBusy(true);
     try {
       const response = await fetch(`/api/warehouse/inventory-audits/${auditId}/scan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tracking_code: auditScanCode.trim() })
+        body: JSON.stringify({ tracking_code: trackingCode })
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể ghi nhận mã kiểm kê.');
@@ -284,6 +284,11 @@ export default function QuetMaVach() {
     } finally {
       setAuditBusy(false);
     }
+  };
+
+  const quetKiemKe = (event) => {
+    event.preventDefault();
+    ghiNhanKiemKe(auditScanCode);
   };
 
   const chotKiemKe = async () => {
@@ -785,8 +790,12 @@ export default function QuetMaVach() {
           setMoCamera(false);
           setMaVuaDoc(decodedText.trim().toUpperCase());
           setThongBao({ loai: 'thanhcong', thongDiep: `Đã đọc mã ${decodedText.trim().toUpperCase()}. Đang kiểm tra đơn hàng...` });
-          setMaVanDon(decodedText);
-          xuLyQuetMa(null, decodedText);
+          if (tabKho === 'kiem-ke') {
+            ghiNhanKiemKe(decodedText);
+          } else {
+            setMaVanDon(decodedText);
+            xuLyQuetMa(null, decodedText);
+          }
           const audio = new Audio('https://www.soundjay.com/button/beep-07.wav');
           audio.play().catch(() => {});
         }, () => {});
@@ -813,7 +822,7 @@ export default function QuetMaVach() {
         setTrangThaiCamera('');
       };
     }
-  }, [moCamera]);
+  }, [moCamera, tabKho]);
 
   const dangXuat = async () => {
     if (await xacNhan("Bạn muốn kết thúc ca trực Kho?")) {
@@ -823,6 +832,29 @@ export default function QuetMaVach() {
   };
 
   const anToanTonKho = Array.isArray(tonKho) ? tonKho : [];
+
+  // Khung camera dùng chung; mỗi lúc chỉ một tab hiển thị nên id không bị trùng.
+  const khungCamera = !moCamera ? (
+              <button 
+                onClick={() => setMoCamera(true)}
+                className="w-full mb-6 bg-slate-100 hover:bg-slate-200 text-indigo-600 font-bold py-3.5 rounded-2xl transition-all flex justify-center items-center gap-2 border border-slate-200"
+              >
+                <Camera size={18} /> Mở Camera Quét Mã
+              </button>
+            ) : (
+              <div className="mb-6 bg-slate-900 rounded-2xl overflow-hidden relative border-4 border-indigo-100">
+                <button 
+                  onClick={() => setMoCamera(false)} 
+                  className="absolute top-2 right-2 z-50 bg-red-500 text-white p-1.5 rounded-full shadow-lg hover:bg-red-600"
+                >
+                  <X size={16} />
+                </button>
+                <div id="camera-reader" className="w-full">
+                  <p className="px-3 py-3 text-center text-sm font-bold text-white">Đưa mã vạch đen trắng vào giữa khung và giữ yên</p>
+                </div>
+                {trangThaiCamera && <p className="border-t border-slate-700 px-3 py-2 text-center text-sm font-bold text-amber-300">{trangThaiCamera}</p>}
+              </div>
+            );
 
   return (
     <div className={`flex min-h-screen flex-col font-sans text-slate-800 transition-colors md:flex-row ${wrongWarehouseAlarm ? 'bg-red-100' : 'bg-[#F1F5F9]'}`}>
@@ -1256,6 +1288,7 @@ export default function QuetMaVach() {
                     <p className="font-black text-indigo-900">Phiếu #{auditId} đang đếm · Đã quét {auditScannedCount} mã</p>
                     <p className="mt-1 text-xs text-indigo-700">Cứ quét lần lượt, kết quả đúng hay lệch sẽ hiện sau khi đếm xong.</p>
                   </div>
+                  {khungCamera}
                   <form onSubmit={quetKiemKe} className="flex flex-col gap-3 sm:flex-row">
                     <input ref={inputRef} autoFocus value={auditScanCode} onChange={(event) => setAuditScanCode(event.target.value.toUpperCase())} placeholder="Quét mã vận đơn hoặc nhập tay" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 font-mono text-lg uppercase" />
                     <button type="submit" disabled={auditBusy || !auditScanCode.trim()} className="rounded-xl bg-emerald-600 px-5 py-3 font-black text-white disabled:opacity-50">Thêm kiện</button>
@@ -1397,28 +1430,7 @@ export default function QuetMaVach() {
               </div>
             )}
 
-            {/* VÙNG CHỨA CAMERA / NÚT BẬT CAMERA */}
-            {!moCamera ? (
-              <button 
-                onClick={() => setMoCamera(true)}
-                className="w-full mb-6 bg-slate-100 hover:bg-slate-200 text-indigo-600 font-bold py-3.5 rounded-2xl transition-all flex justify-center items-center gap-2 border border-slate-200"
-              >
-                <Camera size={18} /> Mở Camera Quét Mã
-              </button>
-            ) : (
-              <div className="mb-6 bg-slate-900 rounded-2xl overflow-hidden relative border-4 border-indigo-100">
-                <button 
-                  onClick={() => setMoCamera(false)} 
-                  className="absolute top-2 right-2 z-50 bg-red-500 text-white p-1.5 rounded-full shadow-lg hover:bg-red-600"
-                >
-                  <X size={16} />
-                </button>
-                <div id="camera-reader" className="w-full">
-                  <p className="px-3 py-3 text-center text-sm font-bold text-white">Đưa mã vạch đen trắng vào giữa khung và giữ yên</p>
-                </div>
-                {trangThaiCamera && <p className="border-t border-slate-700 px-3 py-2 text-center text-sm font-bold text-amber-300">{trangThaiCamera}</p>}
-              </div>
-            )}
+            {khungCamera}
 
             <input
               ref={imageInputRef}

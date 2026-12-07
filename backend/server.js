@@ -28,7 +28,7 @@ const { reviewShopRedeliveryRequest } = require('./services/shopRedelivery');
 const { shopOrderScope } = require('./services/shopOrderScope');
 const { getConfiguredChatAiReply, goiNhaCungCap, boMarkdown } = require('./services/chatAi');
 const { hoiTroLy } = require('./services/troLy');
-const { traLoiDuPhong } = require('./services/faqDuPhong');
+const { traLoiDuPhong, canGapNhanVien, MAC_DINH } = require('./services/faqDuPhong');
 const {
   createDriverRemittance,
   receiveDriverRemittance,
@@ -1916,6 +1916,9 @@ db.getConnection((err, connection) => {
     }
   });
 
+  db.query('ALTER TABLE department_reports ADD COLUMN review_note VARCHAR(500) NULL', (alterErr) => {
+    if (alterErr && alterErr.code !== 'ER_DUP_FIELDNAME') console.error('Lỗi bổ sung cột review_note:', alterErr);
+  });
   [
     ['central_transfer_shipper_id', 'INT NULL'],
     ['destination_transfer_shipper_id', 'INT NULL'],
@@ -2090,9 +2093,9 @@ app.post('/api/login', (req, res) => {
       });
     }
 
-    const sql = `SELECT u.id, u.email, u.full_name, u.role, u.password, u.warehouse_id, w.warehouse_type
+    const sql = `SELECT u.id, u.email, u.full_name, u.role, u.password, u.status, u.warehouse_id, w.warehouse_type
       FROM users u LEFT JOIN warehouses w ON w.id = u.warehouse_id
-      WHERE u.email = ? AND u.status = "active" LIMIT 1`;
+      WHERE u.email = ? LIMIT 1`;
 
     db.query(sql, [email], async (err, results) => {
       if (err) {
@@ -2111,6 +2114,10 @@ app.post('/api/login', (req, res) => {
         return res.status(500).json({ success: false, message: 'Không thể xác minh thông tin đăng nhập.' });
       }
       if (!validPassword) return recordFailedLogin({ res, email: normalizedEmail, ip, config });
+      // Chỉ báo bị khóa khi mật khẩu đúng, để người ngoài không dò được email nào tồn tại.
+      if (record.status !== 'active') {
+        return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa hoặc ngừng hoạt động.' });
+      }
 
       if (!String(record.password).startsWith(`${PASSWORD_HASH_PREFIX}$`)) {
         try {
@@ -2485,20 +2492,28 @@ app.post('/api/chat/ai', (req, res) => {
           });
           return;
         }
-        // AI lỗi hoặc chưa cấu hình thì dùng câu soạn sẵn; lỗi thật vẫn ghi log để sửa.
+        if (canGapNhanVien(message)) {
+          return saveChatExchange('Mình đã chuyển bạn đến nhân viên CSKH. Bạn vui lòng chờ trong giây lát.', true);
+        }
+        // AI lỗi hoặc chưa cấu hình thì dùng câu soạn sẵn; không có câu phù hợp thì chuyển nhân viên.
         let reply;
+        let handoff = false;
         try {
           reply = await getConfiguredChatAiReply(message, history);
         } catch (aiError) {
           console.error('Chatbot dùng câu trả lời dự phòng vì AI lỗi:', aiError.message);
           reply = traLoiDuPhong(message);
+          if (reply === MAC_DINH) {
+            handoff = true;
+            reply = 'Trợ lý AI chưa trả lời được câu này nên mình đã chuyển bạn đến nhân viên CSKH. Bạn vui lòng chờ trong giây lát.';
+          }
         }
 
-        saveChatExchange(reply);
+        saveChatExchange(reply, handoff);
       }
     );
 
-    function saveChatExchange(reply) {
+    function saveChatExchange(reply, handoff = false) {
       db.query(
         'INSERT INTO chat_messages (session_id, sender_type, message) VALUES (?, "customer", ?)',
         [sessionId, message],
@@ -2520,7 +2535,15 @@ app.post('/api/chat/ai', (req, res) => {
                 created_at: new Date().toISOString()
               };
               io.to(`chat:${sessionId}`).emit('receive_message', event);
-              res.json({ success: true, data: event });
+              if (!handoff) return res.json({ success: true, data: event });
+              db.query('UPDATE chat_sessions SET mode = "live", status = "waiting" WHERE id = ?', [sessionId], (handoffErr) => {
+                if (handoffErr) {
+                  console.error('Không thể chuyển phiên chat sang CSKH:', handoffErr);
+                  return res.status(500).json({ success: false, message: 'Không thể chuyển sang nhân viên CSKH.' });
+                }
+                io.to('support_agents').emit('chat_session_updated', { session_id: sessionId, status: 'waiting' });
+                res.json({ success: true, data: event, handoff: true });
+              });
             }
           );
         }
@@ -9262,12 +9285,26 @@ function removeReportUpload(file) {
 }
 
 app.put('/api/admin/reports/:id/status', (req, res) => {
-  const sql = 'UPDATE department_reports SET status = ? WHERE id = ?';
-  db.query(sql, [req.body.status, req.params.id], (err, result) => {
+  const status = String(req.body.status || '');
+  const note = String(req.body.review_note || '').trim().slice(0, 500);
+  if (!['approved', 'rejected'].includes(status)) {
+    return res.status(400).json({ success: false, message: 'Trạng thái báo cáo không hợp lệ.' });
+  }
+  if (status === 'rejected' && !note) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập nhận xét khi yêu cầu làm lại.' });
+  }
+  const sql = 'UPDATE department_reports SET status = ?, review_note = ? WHERE id = ?';
+  db.query(sql, [status, note || null, req.params.id], (err, result) => {
     if (err) {
       console.error("Lỗi cập nhật báo cáo:", err);
       return res.status(500).json({ success: false, message: 'Lỗi Database: ' + err.sqlMessage });
     }
+    if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Không tìm thấy báo cáo.' });
+    db.query('SELECT created_by, title FROM department_reports WHERE id = ?', [req.params.id], (findErr, rows) => {
+      if (findErr || !rows.length) return;
+      const ketQua = status === 'approved' ? 'đã được phê duyệt' : 'cần làm lại';
+      notifyUser(rows[0].created_by, null, 'Kết quả duyệt báo cáo', `Báo cáo "${rows[0].title}" ${ketQua}.${note ? ` Nhận xét: ${note}` : ''}`);
+    });
     res.json({ success: true, message: 'Đã cập nhật trạng thái báo cáo!' });
   });
 });

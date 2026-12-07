@@ -75,4 +75,9 @@ function traLoiDuPhong(message) {
   return chuDe ? chuDe.traLoi : MAC_DINH;
 }
 
-module.exports = { traLoiDuPhong, MAC_DINH };
+// Khách chủ động xin gặp người thật thì chuyển CSKH, không hỏi AI.
+function canGapNhanVien(message) {
+  return /(gap|noi chuyen voi|chat voi|chuyen|ket noi)( toi)?( voi| den| sang)? (nhan vien|cskh|nguoi that|tu van vien|tong dai vien)/.test(boDau(message));
+}
+
+module.exports = { traLoiDuPhong, canGapNhanVien, MAC_DINH };
