@@ -49,6 +49,7 @@ const { calculateShippingPrice, selectEffectiveRate, snapshotRate } = require('.
 const { closePayrollPeriod, payrollError, validMonth } = require('./services/payroll');
 const { insertOrderItems, normalizeOrderItems, applyDeliveryItemScans } = require('./services/orderItems');
 const { reverseGeocodeGovap } = require('./services/reverseGeocode');
+const { timDiaChi } = require('./services/timDiaChi');
 const {
   chatTokenTtlHours,
   createGuestChatToken,
@@ -261,6 +262,7 @@ const apiRolesForRequest = (req) => {
   const route = req.path;
   const routeRoles = getRouteApiRoles(route, method);
   if (routeRoles) return routeRoles;
+  if (route === '/api/map/search') return new Set(['shop', 'warehouse_manager', 'fleet_manager', 'director']);
   if (route === '/api/assistant') {
     return new Set(['shop', 'pickup_driver', 'delivery_driver', 'accountant', 'director', 'fleet_manager', 'warehouse_manager']);
   }
@@ -3555,6 +3557,10 @@ app.get('/api/map/route', authenticateUser, async (req, res) => {
     console.error('Không thể lấy lộ trình từ dịch vụ nội bộ:', error);
     return res.status(502).json({ success: false, message: 'Dịch vụ chỉ đường nội bộ chưa sẵn sàng. Hãy kiểm tra container định tuyến.' });
   }
+});
+
+app.get('/api/map/search', async (req, res) => {
+  res.json({ success: true, data: await timDiaChi(req.query.q) });
 });
 
 app.get('/api/map/reverse', authenticateUser, async (req, res) => {
