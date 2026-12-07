@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
-import { thongBao, xacNhan } from '../../utils/hopThoai.jsx';
+import { thongBao, xacNhan, nhapLieu } from '../../utils/hopThoai.jsx';
 
 export default function DashboardGiamDoc() {
   // State hiển thị sau khi lọc
@@ -134,17 +134,27 @@ export default function DashboardGiamDoc() {
   };
 
   const capNhatTrangThaiBaoCao = async (id, statusMoi) => {
-    const hanhDong = statusMoi === 'approved' ? 'Phê duyệt' : 'Yêu cầu giải trình';
-    if (!await xacNhan(`Xác nhận ${hanhDong} báo cáo này?`)) return;
+    let nhanXet = '';
+    if (statusMoi === 'approved') {
+      if (!await xacNhan('Xác nhận Phê duyệt báo cáo này?')) return;
+    } else {
+      const nhap = await nhapLieu('Nhận xét cho người gửi (bắt buộc):', '', { placeholder: 'Ví dụ: bổ sung số liệu tuần 2' });
+      if (nhap === null) return;
+      nhanXet = nhap.trim();
+      if (!nhanXet) return thongBao('Không thể gửi yêu cầu làm lại khi chưa có nhận xét.');
+    }
 
     try {
       const res = await fetch(`${API_URL}/api/admin/reports/${id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: statusMoi })
+        body: JSON.stringify({ status: statusMoi, review_note: nhanXet })
       });
-      if ((await res.json()).success) {
-        taiBaoCao(); 
+      const data = await res.json();
+      if (data.success) {
+        taiBaoCao();
+      } else {
+        thongBao(data.message || "Không thể cập nhật báo cáo.");
       }
     } catch {
       thongBao("Lỗi kết nối máy chủ!");
@@ -548,6 +558,7 @@ export default function DashboardGiamDoc() {
                         <div className="text-sm text-slate-700 bg-white border border-slate-200 p-4 rounded-xl shadow-2xs whitespace-pre-wrap leading-relaxed">
                           {bc.content}
                         </div>
+                        {bc.review_note && <p className="mt-3 text-sm font-bold text-slate-700">Nhận xét của Giám đốc: {bc.review_note}</p>}
                         {bc.attachment_url && (
                           <a href={`${API_URL}${bc.attachment_url}`} target="_blank" rel="noreferrer" className="mt-3.5 inline-flex items-center gap-2 border border-blue-200 bg-blue-50/80 hover:bg-blue-100/80 px-4 py-2 text-xs font-bold text-blue-700 rounded-xl transition-colors">
                             <FileText size={15} /> Tải tệp đính kèm

@@ -23,3 +23,12 @@ describe('câu trả lời dự phòng', () => {
     expect(traLoiDuPhong('')).toBe(MAC_DINH);
   });
 });
+
+describe('yêu cầu gặp nhân viên', () => {
+  it('chỉ chuyển khi khách xin gặp người thật', () => {
+    expect(faq.canGapNhanVien('Cho tôi gặp nhân viên')).toBe(true);
+    expect(faq.canGapNhanVien('chuyển tôi sang CSKH giúp')).toBe(true);
+    expect(faq.canGapNhanVien('Cước giao hàng bao nhiêu?')).toBe(false);
+    expect(faq.canGapNhanVien('Nhân viên giao hàng đến khi nào?')).toBe(false);
+  });
+});

@@ -233,6 +233,12 @@ export default function FloatingChatWidget() {
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.message || 'Chatbot chưa thể trả lời.');
         setMessages((existing) => existing.some((item) => String(item.id) === String(result.data.id)) ? existing : [...existing, result.data]);
+        if (result.handoff) {
+          setMode('live');
+          setSession((current) => ({ ...current, mode: 'live', status: 'waiting' }));
+          const saved = JSON.parse(localStorage.getItem('guest_chat_session') || 'null');
+          if (saved) localStorage.setItem('guest_chat_session', JSON.stringify({ ...saved, mode: 'live' }));
+        }
       } catch (requestError) {
         setError(requestError.message || 'Lỗi kết nối chatbot.');
       } finally {
