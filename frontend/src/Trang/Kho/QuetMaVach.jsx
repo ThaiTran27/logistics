@@ -882,7 +882,7 @@ export default function QuetMaVach() {
                 onClick={() => setTabKho('kiem-ke')}
                 className={`shrink-0 whitespace-nowrap w-auto md:w-full px-4 py-3 md:px-5 md:py-3.5 rounded-2xl font-bold flex items-center gap-3 transition-all ${tabKho === 'kiem-ke' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
               >
-                <Box size={18} /> <span>Kiểm Kê Định Kỳ</span>
+                <Box size={18} /> <span>Kiểm Đếm Hàng</span>
               </button>
             )}
           </div>
@@ -938,7 +938,7 @@ export default function QuetMaVach() {
               <button onClick={() => setTabKho('kiem-ke')} className="rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md">
                 <Box className="text-indigo-600" size={26} />
                 <h2 className="mt-4 font-black text-slate-800">Kiểm kê Hub</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-500">Mở phiếu kiểm kê mù và đối chiếu kiện thiếu / mã dư tại Kho Tổng.</p>
+                <p className="mt-2 text-sm leading-6 text-slate-500">Đếm lại hàng thật trong kho để phát hiện kiện thiếu hoặc dư.</p>
               </button>
             </section>
           </div>
@@ -1234,28 +1234,33 @@ export default function QuetMaVach() {
             )}
           </div>
         ) : tabKho === 'kiem-ke' ? (
-          <div className="flex-1 p-10">
+          <div className="min-w-0 flex-1 overflow-y-auto p-4 pb-40 pr-20 sm:p-6 sm:pb-40 sm:pr-24 md:p-10 md:pb-40 md:pr-24">
             <div className="mb-8">
-              <p className="text-xs font-black uppercase tracking-[0.22em] text-indigo-600">Kiểm kê mù</p>
-              <h1 className="mt-3 text-4xl font-black text-slate-800">Kiểm kê tồn kho bằng máy quét</h1>
-              <p className="mt-2 max-w-3xl text-sm text-slate-500">Hệ thống chụp danh sách tồn đầu kỳ nhưng không hiển thị cho người kiểm kê. Quét tất cả mã kiện, sau đó chốt để xem kiện thiếu và mã dư.</p>
+              <p className="text-xs font-black uppercase tracking-[0.22em] text-indigo-600">Kiểm kê kho</p>
+              <h1 className="mt-3 text-4xl font-black text-slate-800">Kiểm đếm hàng trong kho</h1>
+              <p className="mt-2 max-w-3xl text-sm text-slate-500">Dùng khi cần xem hàng thật trong kho có khớp với hệ thống không. Danh sách tồn được ẩn để người đếm phải quét từng kiện.</p>
+              <ol className="mt-3 list-inside list-decimal space-y-1 text-sm font-bold text-slate-700">
+                <li>Bấm Bắt đầu, rồi quét hết các kiện đang có trong kho.</li>
+                <li>Bấm Đếm xong, đối chiếu.</li>
+                <li>Xem kiện thiếu, kiện dư và chọn lý do.</li>
+              </ol>
             </div>
             <section className="max-w-4xl rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
               <label className="block text-sm font-bold text-slate-700">Kho kiểm kê
                 <span className="mt-2 block rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">{selectedWarehouse?.name || 'Kho tổng Gò Vấp'}</span>
               </label>
-              {!auditId && !auditReport && <button type="button" onClick={batDauKiemKe} disabled={!warehouseId || auditBusy} className="mt-5 rounded-xl bg-indigo-600 px-5 py-3 font-black text-white disabled:opacity-50">{auditBusy ? 'Đang mở phiếu...' : 'Bắt đầu kiểm kê mù'}</button>}
+              {!auditId && !auditReport && <button type="button" onClick={batDauKiemKe} disabled={!warehouseId || auditBusy} className="mt-5 rounded-xl bg-indigo-600 px-5 py-3 font-black text-white disabled:opacity-50">{auditBusy ? 'Đang mở phiếu...' : 'Bắt đầu đếm'}</button>}
               {auditId && (
                 <div className="mt-5 space-y-4">
                   <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4">
-                    <p className="font-black text-indigo-900">Phiếu #{auditId} đang mở · Đã quét {auditScannedCount} mã</p>
-                    <p className="mt-1 text-xs text-indigo-700">Không hiển thị trạng thái đúng/sai khi quét để giữ chế độ kiểm kê mù.</p>
+                    <p className="font-black text-indigo-900">Phiếu #{auditId} đang đếm · Đã quét {auditScannedCount} mã</p>
+                    <p className="mt-1 text-xs text-indigo-700">Cứ quét lần lượt, kết quả đúng hay lệch sẽ hiện sau khi đếm xong.</p>
                   </div>
                   <form onSubmit={quetKiemKe} className="flex flex-col gap-3 sm:flex-row">
                     <input ref={inputRef} autoFocus value={auditScanCode} onChange={(event) => setAuditScanCode(event.target.value.toUpperCase())} placeholder="Quét mã vận đơn hoặc nhập tay" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 font-mono text-lg uppercase" />
-                    <button type="submit" disabled={auditBusy || !auditScanCode.trim()} className="rounded-xl bg-emerald-600 px-5 py-3 font-black text-white disabled:opacity-50">Ghi nhận mã</button>
+                    <button type="submit" disabled={auditBusy || !auditScanCode.trim()} className="rounded-xl bg-emerald-600 px-5 py-3 font-black text-white disabled:opacity-50">Thêm kiện</button>
                   </form>
-                  <button type="button" onClick={chotKiemKe} disabled={auditBusy} className="rounded-xl border border-red-200 bg-red-50 px-5 py-3 font-black text-red-700 disabled:opacity-50">Chốt kiểm kê và đối chiếu</button>
+                  <button type="button" onClick={chotKiemKe} disabled={auditBusy} className="rounded-xl border border-red-200 bg-red-50 px-5 py-3 font-black text-red-700 disabled:opacity-50">Đếm xong, đối chiếu</button>
                 </div>
               )}
               {auditReport && (

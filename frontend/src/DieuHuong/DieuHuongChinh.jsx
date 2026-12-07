@@ -377,10 +377,10 @@ export default function DieuHuongChinh() {
       <Link
         to="/cham-cong"
         title="Mở chấm công ca làm việc"
-        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)+12px)] right-3 z-40 flex items-center gap-2.5 rounded-full sm:right-5 sm:rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 p-3 sm:px-4 text-xs sm:text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition-all"
+        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)+12px)] right-3 z-40 flex items-center gap-2.5 rounded-full sm:right-5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 p-3 text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition-all"
       >
         <CalendarCheck size={18} />
-        <span className="sr-only sm:not-sr-only">Chấm công</span>
+        <span className="sr-only">Chấm công</span>
       </Link>
     )}
     </>
