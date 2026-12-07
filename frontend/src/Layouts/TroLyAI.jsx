@@ -136,9 +136,9 @@ export default function TroLyAI({ role, trang }) {
       )}
 
       {!mo && (
-        <button type="button" onClick={() => setMo(true)} title="Mở trợ lý AI" className="fixed bottom-[calc(12rem+env(safe-area-inset-bottom))] right-3 z-40 flex items-center gap-2 rounded-full bg-indigo-600 p-3 text-sm font-black text-white shadow-xl hover:bg-indigo-700 sm:right-5 sm:rounded-2xl sm:px-4">
+        <button type="button" onClick={() => setMo(true)} title="Mở trợ lý AI" className="fixed bottom-[calc(12rem+env(safe-area-inset-bottom))] right-3 z-40 flex items-center gap-2 rounded-full bg-indigo-600 p-3 text-sm font-black text-white shadow-xl hover:bg-indigo-700 sm:right-5">
           <Sparkles size={18} />
-          <span className="sr-only sm:not-sr-only">Trợ lý AI</span>
+          <span className="sr-only">Trợ lý AI</span>
         </button>
       )}
     </>
