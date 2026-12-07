@@ -17,6 +17,7 @@ import {
   isWithinGovapServiceArea
 } from '../../utils/govapMap.js';
 import { toMapPosition } from './mapUtils.js';
+import { API_URL, apiFetch } from '../../utils/apiFetch.js';
 import {
   HCM_PLACES,
   normalizeForSearch,
@@ -30,6 +31,27 @@ const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 const NOMINATIM_MIN_INTERVAL = 1000;
 const SEARCH_CENTER = [10.8231, 106.6297];
 const API_TIMEOUT_MS = 1200;
+
+const KHONG_CO = { places: [], features: [] };
+
+// Ưu tiên Goong (có số nhà); không có kết quả thì dùng Photon.
+async function timTrenMang(query, signal) {
+  try {
+    const response = await apiFetch(`${API_URL}/api/map/search?${new URLSearchParams({ q: query })}`, { signal });
+    const result = await response.json();
+    if (response.ok && result.data?.length) return { places: result.data, features: [] };
+  } catch {
+    if (signal.aborted) return KHONG_CO;
+  }
+  const photonQuery = new URLSearchParams({
+    q: normalizeSearchQuery(query),
+    lat: String(SEARCH_CENTER[0]),
+    lon: String(SEARCH_CENTER[1]),
+    limit: '6'
+  });
+  const data = await fetchJson(`${PHOTON_URL}?${photonQuery}`, signal);
+  return { places: [], features: data.features || [] };
+}
 
 function getInitialCenter(value) {
   return toMapPosition(value) || GOVAP_MAP_CENTER;
@@ -58,13 +80,13 @@ function LocationSearchView({
       ? pickupValue?.address || value?.address || ''
       : value?.address || destinationValue?.address || ''
   );
-  const [remoteResults, setRemoteResults] = useState([]);
+  const [remoteResults, setRemoteResults] = useState(KHONG_CO);
   const [isSearching, setIsSearching] = useState(false);
   const pickupInputRef = useRef(null);
   const destinationInputRef = useRef(null);
   const offlineResults = useMemo(() => searchHcmPlaces(query), [query]);
   const results = useMemo(
-    () => mergeSearchPlaces(remoteResults, offlineResults),
+    () => mergeSearchPlaces(remoteResults.features, [...remoteResults.places, ...offlineResults]),
     [offlineResults, remoteResults]
   );
   const manualPosition = activeField === 'pickup'
@@ -83,16 +105,10 @@ function LocationSearchView({
     const controller = new AbortController();
     const timeoutId = window.setTimeout(async () => {
       try {
-        const photonQuery = new URLSearchParams({
-          q: normalizeSearchQuery(query),
-          lat: String(SEARCH_CENTER[0]),
-          lon: String(SEARCH_CENTER[1]),
-          limit: '6'
-        });
-        const data = await fetchJson(`${PHOTON_URL}?${photonQuery}`, controller.signal);
-        if (!controller.signal.aborted) setRemoteResults(data.features || []);
+        const found = await timTrenMang(query, controller.signal);
+        if (!controller.signal.aborted) setRemoteResults(found);
       } catch {
-        if (!controller.signal.aborted) setRemoteResults([]);
+        if (!controller.signal.aborted) setRemoteResults(KHONG_CO);
       } finally {
         if (!controller.signal.aborted) setIsSearching(false);
       }
@@ -107,7 +123,7 @@ function LocationSearchView({
   const setFieldQuery = (field, nextValue) => {
     setActiveField(field);
     setQuery(nextValue);
-    setRemoteResults([]);
+    setRemoteResults(KHONG_CO);
     setIsSearching(nextValue.trim().length >= 2);
     if (field === 'pickup') setPickupText(nextValue);
     else setDestinationText(nextValue);
@@ -723,18 +739,11 @@ export default function MapPlacePickerModal({
     const controller = new AbortController();
     const timeoutId = window.setTimeout(async () => {
       try {
-        const queryText = normalizeSearchQuery(searchQuery);
-        const photonQuery = new URLSearchParams({
-          q: queryText,
-          lat: String(SEARCH_CENTER[0]),
-          lon: String(SEARCH_CENTER[1]),
-          limit: '6'
-        });
-        const photonData = await fetchJson(`${PHOTON_URL}?${photonQuery}`, controller.signal);
+        const found = await timTrenMang(searchQuery, controller.signal);
         if (controller.signal.aborted) return;
         setSearchResults(mergeSearchPlaces(
-          photonData.features || [],
-          searchHcmPlaces(searchQuery)
+          found.features,
+          [...found.places, ...searchHcmPlaces(searchQuery)]
         ));
         setLookupError('');
       } catch {
