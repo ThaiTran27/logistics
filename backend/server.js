@@ -1137,6 +1137,7 @@ async function releaseDriverWalletReservationInTransaction(conn, orderId, note, 
     [reservation.amount, reservation.driver_id]
   );
   await queryAsync(
+    conn,
     `INSERT INTO driver_wallet_transactions (driver_id, order_id, transaction_type, amount, note)
      VALUES (?, ?, 'release', ?, ?)`,
     [reservation.driver_id, orderId, reservation.amount, String(note || 'Giải phóng ký quỹ').slice(0, 255)]
@@ -2772,6 +2773,10 @@ app.post('/api/pricing/quote', async (req, res) => {
 });
 
 const createOrder = (req, res) => {
+  // API đối tác không bắt buộc kích thước: thiếu thì lấy 10 cm để cước không thành NaN.
+  for (const field of ['length', 'width', 'height']) {
+    if (req.body && (req.body[field] === undefined || req.body[field] === null || req.body[field] === '')) req.body[field] = 10;
+  }
   const {
     tracking_code,
     shop_id,
@@ -5970,6 +5975,7 @@ app.put('/api/warehouse/inventory-audits/:id/discrepancies', (req, res) => {
       [auditId]
     );
     const extraRows = await queryAsync(
+      conn,
       `SELECT scan_code FROM warehouse_inventory_audit_scans
        WHERE audit_id = ? AND order_id IS NULL ORDER BY scan_code FOR UPDATE`,
       [auditId]
@@ -6007,6 +6013,7 @@ app.put('/api/warehouse/inventory-audits/:id/discrepancies', (req, res) => {
     }
     for (const item of extraInput) {
       await queryAsync(
+        conn,
         `UPDATE warehouse_inventory_audit_scans
          SET reason_code = ?, reason_actor_id = ?, reason_recorded_at = CURRENT_TIMESTAMP
          WHERE audit_id = ? AND scan_code = ? AND order_id IS NULL`,
@@ -7448,40 +7455,30 @@ app.put('/api/accountant/expense-claims/:id/review', (req, res) => {
     || reviewNote.length > 500 || status === 'rejected' && reviewNote.length < 5) {
     return res.status(400).json({ success: false, message: 'Trạng thái duyệt hoặc ghi chú xử lý không hợp lệ.' });
   }
-  db.beginTransaction((transactionErr) => {
-    if (transactionErr) return res.status(500).json({ success: false, message: 'Không mở được giao dịch duyệt phụ phí: ' + transactionErr.sqlMessage });
-    db.query(
+  withTransaction(transactionPool, async (conn) => {
+    const updated = await queryAsync(
+      conn,
       `UPDATE driver_expense_claims SET status = ?, reviewed_by = ?, review_note = ?, reviewed_at = CURRENT_TIMESTAMP
        WHERE id = ? AND status = 'pending'`,
-      [status, Number(req.authUser.id), reviewNote || null, claimId],
-      (updateErr, result) => {
-        if (updateErr || !result.affectedRows) {
-          return db.rollback(() => res.status(updateErr ? 500 : 409).json({
-            success: false,
-            message: updateErr ? 'Không cập nhật được yêu cầu: ' + updateErr.sqlMessage : 'Yêu cầu đã được xử lý hoặc không tồn tại.'
-          }));
-        }
-        const finalize = () => db.commit((commitErr) => {
-          if (commitErr) return db.rollback(() => res.status(500).json({ success: false, message: 'Không thể lưu giao dịch duyệt phụ phí: ' + commitErr.sqlMessage }));
-          res.json({ success: true, message: status === 'approved' ? 'Đã duyệt và cộng phụ phí vào lương tháng tạo yêu cầu.' : 'Đã từ chối yêu cầu phụ phí.' });
-        });
-        if (status !== 'approved') return finalize();
-        db.query(
-          `INSERT INTO employee_payroll_adjustments (user_id, payroll_month, adjustment_type, amount, reason)
-           SELECT driver_id, DATE_FORMAT(created_at, '%Y-%m'), 'bonus', amount, CONCAT('Hoàn phụ phí claim #', id)
-           FROM driver_expense_claims WHERE id = ?`,
-          [claimId],
-          (payrollErr, payrollResult) => {
-            if (payrollErr || !payrollResult.affectedRows) {
-              return db.rollback(() => res.status(500).json({
-                success: false,
-                message: payrollErr ? 'Đã duyệt nhưng không cộng được vào bảng lương: ' + payrollErr.sqlMessage : 'Không tìm thấy phiếu phụ phí để cộng vào lương.'
-              }));
-            }
-            finalize();
-          });
-      }
+      [status, Number(req.authUser.id), reviewNote || null, claimId]
     );
+    if (!updated.affectedRows) {
+      throw Object.assign(new Error('Yêu cầu đã được xử lý hoặc không tồn tại.'), { statusCode: 409 });
+    }
+    if (status !== 'approved') return;
+    const added = await queryAsync(
+      conn,
+      `INSERT INTO employee_payroll_adjustments (user_id, payroll_month, adjustment_type, amount, reason)
+       SELECT driver_id, DATE_FORMAT(created_at, '%Y-%m'), 'bonus', amount, CONCAT('Hoàn phụ phí claim #', id)
+       FROM driver_expense_claims WHERE id = ?`,
+      [claimId]
+    );
+    if (!added.affectedRows) throw new Error('Không tìm thấy phiếu phụ phí để cộng vào lương.');
+  }).then(() => {
+    res.json({ success: true, message: status === 'approved' ? 'Đã duyệt và cộng phụ phí vào lương tháng tạo yêu cầu.' : 'Đã từ chối yêu cầu phụ phí.' });
+  }).catch((error) => {
+    if (!error.statusCode) console.error('Không thể duyệt phụ phí:', error);
+    res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Không thể lưu giao dịch duyệt phụ phí.' });
   });
 });
 
