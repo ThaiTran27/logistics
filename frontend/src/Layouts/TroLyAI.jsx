@@ -4,8 +4,8 @@ import { API_URL, apiFetch } from '../utils/apiFetch';
 
 const GOI_Y = {
   shop: ['Tạo đơn gửi chị Lan 0901234567, 2kg, thu hộ 200000', 'Đơn nào đang chờ lấy hàng?', 'Tổng quan đơn hàng của tôi', 'Có hàng hoàn nào chưa nhận không?'],
-  pickup_driver: ['Hôm nay tôi còn mấy điểm lấy?', 'Điểm tiếp theo ở đâu?'],
-  delivery_driver: ['Hôm nay tôi còn mấy đơn?', 'Điểm tiếp theo ở đâu?', 'Hôm nay tôi phải nộp bao nhiêu COD?'],
+  pickup_driver: ['Hôm nay tôi còn mấy điểm lấy?', 'Điểm tiếp theo ở đâu?', 'Đường đến điểm tiếp theo có kẹt không?'],
+  delivery_driver: ['Hôm nay tôi còn mấy đơn?', 'Điểm tiếp theo ở đâu?', 'Đường đến điểm tiếp theo có kẹt không?', 'Hôm nay tôi phải nộp bao nhiêu COD?'],
   fleet_manager: ['Đơn nào chưa có tài xế?', 'Tự động điều phối có gì cần xử lý?', 'Có sự cố nào đang mở không?'],
   warehouse_manager: ['Kho đang có bao nhiêu đơn?', 'Đơn nào chờ phân công giao?', 'Có sự cố nào đang mở không?'],
   accountant: ['Tài xế nào đang chờ xác nhận nộp tiền?', 'Còn phải trả shop bao nhiêu?', 'Báo cáo hôm nay']

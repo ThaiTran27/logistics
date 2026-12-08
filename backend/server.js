@@ -50,6 +50,7 @@ const { closePayrollPeriod, payrollError, validMonth } = require('./services/pay
 const { insertOrderItems, normalizeOrderItems, applyDeliveryItemScans } = require('./services/orderItems');
 const { reverseGeocodeGovap } = require('./services/reverseGeocode');
 const { timDiaChi } = require('./services/timDiaChi');
+const { layGiaoThong } = require('./services/giaoThong');
 const {
   chatTokenTtlHours,
   createGuestChatToken,
@@ -4750,6 +4751,15 @@ app.get('/api/driver/route/today', (req, res) => {
     });
   };
   loadNext(0);
+});
+
+// Giao thông tại các điểm sắp tới của chính tài xế đang đăng nhập.
+app.get('/api/driver/traffic', (req, res) => {
+  const { driverId, modes } = getDriverRouteScope(req.authUser);
+  getDriverRoutePayload(driverId, modes[0], async (err, route) => {
+    if (err) return res.status(500).json({ success: false, message: 'Không tải được lộ trình để xem giao thông.' });
+    res.json({ success: true, data: await layGiaoThong(route.stops) });
+  });
 });
 
 app.get('/api/dispatch/route/:driverId/today', (req, res) => {

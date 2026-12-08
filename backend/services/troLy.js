@@ -72,6 +72,14 @@ const CONG_CU = {
       }));
     }
   },
+  tinh_hinh_giao_thong: {
+    roles: ['pickup_driver', 'delivery_driver'],
+    description: 'Giao thông hiện tại: tốc độ xe tại đoạn đường cạnh các điểm sắp tới của tài xế và sự cố trong khu vực Gò Vấp. Dùng khi tài xế hỏi kẹt xe, tắc đường, đường cấm, tai nạn. Không có dữ liệu thì nói không có, không được đoán; không có sự cố được báo không có nghĩa là đường chắc chắn thông.',
+    parameters: thamSo(),
+    async run(goiApi) {
+      return goiApi('/api/driver/traffic');
+    }
+  },
   tien_cod_phai_nop: {
     roles: ['pickup_driver', 'delivery_driver'],
     description: 'Số tiền COD tiền mặt tài xế đã thu nhưng chưa nộp trong một ngày.',

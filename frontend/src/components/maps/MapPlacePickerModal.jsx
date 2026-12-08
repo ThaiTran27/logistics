@@ -34,7 +34,7 @@ const API_TIMEOUT_MS = 1200;
 
 const KHONG_CO = { places: [], features: [] };
 
-// Ưu tiên Goong (có số nhà); không có kết quả thì dùng Photon.
+// Ưu tiên kết quả có số nhà từ máy chủ (Goong/TomTom); không có thì dùng Photon.
 async function timTrenMang(query, signal) {
   try {
     const response = await apiFetch(`${API_URL}/api/map/search?${new URLSearchParams({ q: query })}`, { signal });

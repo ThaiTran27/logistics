@@ -4,9 +4,23 @@ import service from '../services/timDiaChi.js';
 const { timDiaChi } = service;
 
 describe('tìm địa chỉ qua Goong', () => {
+  it('TomTom chỉ lấy kết quả tới số nhà', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [
+        { type: 'Street', position: { lat: 10.8, lon: 106.6 }, address: { freeformAddress: 'Lê Đức Thọ' } },
+        { type: 'Point Address', position: { lat: 10.9, lon: 106.7 }, address: { freeformAddress: 'Số 472/25, Hẻm 444 Lê Đức Thọ' } },
+        { type: 'Point Address', position: { lat: 10.84, lon: 106.66 }, address: { streetNumber: '25', freeformAddress: '25 Lê Đức Thọ, Gò Vấp' } }
+      ] })
+    });
+    const places = await timDiaChi('25 Lê Đức Thọ', { fetchImpl, apiKey: '', tomtomKey: 't' });
+    expect(places).toHaveLength(1);
+    expect(places[0]).toMatchObject({ position: [10.84, 106.66], primary: '25 Lê Đức Thọ' });
+  });
+
   it('chưa cấu hình key thì không gọi ra ngoài', async () => {
     const fetchImpl = vi.fn();
-    await expect(timDiaChi('100 Quang Trung', { fetchImpl, apiKey: '' })).resolves.toEqual([]);
+    await expect(timDiaChi('100 Quang Trung', { fetchImpl, apiKey: '', tomtomKey: '' })).resolves.toEqual([]);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

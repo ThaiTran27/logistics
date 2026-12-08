@@ -17,6 +17,7 @@ function getRouteApiRoles(route, method) {
   if (route === '/api/driver/route/today' && method === 'GET'
     || route === '/api/driver/route/reorder' && method === 'POST') return DRIVER_ROLES;
   if (route === '/api/driver/cash-remittances/expected' && method === 'GET') return DRIVER_ROLES;
+  if (route === '/api/driver/traffic' && method === 'GET') return DRIVER_ROLES;
   if (route === '/api/reason-codes' && method === 'GET') {
     return new Set([...DRIVER_ROLES, 'warehouse_manager', 'fleet_manager', 'director']);
   }
