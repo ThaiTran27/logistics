@@ -8,7 +8,7 @@ describe('trợ lý nội bộ', () => {
   it('mỗi vai trò chỉ thấy chức năng của mình', () => {
     const ten = (role) => congCuTheoVaiTro(role).map(([name]) => name);
     expect(ten('shop')).toEqual(['don_hang_cua_shop', 'hang_hoan_cho_nhan', 'dien_san_don']);
-    expect(ten('delivery_driver')).toEqual(['lo_trinh_hom_nay', 'tien_cod_phai_nop']);
+    expect(ten('delivery_driver')).toEqual(['lo_trinh_hom_nay', 'tinh_hinh_giao_thong', 'tien_cod_phai_nop']);
     expect(ten('accountant')).toContain('cong_no_phai_tra_shop');
     expect(ten('warehouse_manager')).toEqual(['don_can_xu_ly', 'su_co_dang_mo', 'de_xuat_phan_cong']);
     expect(ten('fleet_manager')).toContain('tu_dong_dieu_phoi');
