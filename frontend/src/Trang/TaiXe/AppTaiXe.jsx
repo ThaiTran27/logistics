@@ -71,6 +71,21 @@ const distanceBetween = (first, second) => {
     * Math.sin(deltaLongitude / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 };
+// Lấy vị trí nhanh: dùng vị trí GPS vừa có (trong 60 giây) nếu được, không thì mới chờ đo mới.
+// Không bắt đo mới từng lần (maximumAge 0) vì trong nhà hoặc sóng yếu phải chờ rất lâu rồi báo lỗi.
+const layViTriNhanh = () => {
+  const lay = (options) => new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+      reject,
+      options
+    );
+  });
+  return lay({ enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 })
+    .catch((error) => (error?.code === 1
+      ? Promise.reject(error)
+      : lay({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 })));
+};
 // Trạng thái đơn mà server chấp nhận lưu vị trí realtime (xem socket driver_update_location).
 const DON_NHAN_VI_TRI = ['picking', 'picked_up', 'transferring_to_central', 'transferring_to_destination', 'delivering'];
 const VEHICLE_RANK = { motorbike: 1, van: 2, truck: 3 };
@@ -1279,18 +1294,11 @@ function MotorcycleDriverApp() {
       let evidenceLocation;
       try {
         if (!navigator.geolocation) throw new Error('unsupported');
-        evidenceLocation = await new Promise((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(
-            (position) => resolve({
-              lat: position.coords.latitude,
-              lng: position.coords.longitude
-            }),
-            reject,
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-          );
-        });
-      } catch {
-        throw validationError('gps', 'Chưa lấy được vị trí GPS. Hãy bật quyền vị trí và thử lại.');
+        evidenceLocation = await layViTriNhanh();
+      } catch (gpsError) {
+        throw validationError('gps', gpsError?.code === 1
+          ? 'Bạn chưa cho phép truy cập vị trí. Hãy bật quyền vị trí cho trang web rồi thử lại.'
+          : 'Chưa bắt được tín hiệu GPS. Hãy ra chỗ thoáng hoặc bật vị trí chính xác rồi thử lại.');
       }
 
       const formData = new FormData();
