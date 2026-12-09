@@ -3473,15 +3473,15 @@ app.get('/api/map/route', authenticateUser, async (req, res) => {
     return Number.isFinite(lat) && Number.isFinite(lng)
       && isWithinGovapServiceArea(lat, lng) ? { lat, lng } : null;
   };
-  // Điểm xuất phát có thể là vị trí GPS hiện tại của tài xế (có thể vừa ra khỏi ranh Gò Vấp),
-  // nên chỉ yêu cầu tọa độ hợp lệ trong khu vực TP.HCM mở rộng.
+  // Điểm xuất phát có thể là vị trí GPS hiện tại của tài xế (có thể đang ở tỉnh khác),
+  // nên chỉ yêu cầu tọa độ nằm trong lãnh thổ Việt Nam. Điểm đến vẫn phải trong Gò Vấp.
   const parseOrigin = (value) => {
     const match = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(String(value || ''));
     if (!match) return null;
     const lat = Number(match[1]);
     const lng = Number(match[2]);
     return Number.isFinite(lat) && Number.isFinite(lng)
-      && lat >= 10.3 && lat <= 11.3 && lng >= 106.3 && lng <= 107.1 ? { lat, lng } : null;
+      && lat >= 8 && lat <= 24 && lng >= 102 && lng <= 110 ? { lat, lng } : null;
   };
   const from = parseOrigin(req.query.from);
   const to = parseCoordinate(req.query.to);
