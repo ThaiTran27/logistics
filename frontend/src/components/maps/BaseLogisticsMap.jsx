@@ -119,6 +119,9 @@ export default function BaseLogisticsMap({
     zoom,
     scrollWheelZoom
   });
+  // Người dùng đã tự kéo/phóng to bản đồ thì không tự căn lại tuyến nữa, cho đến khi đổi điểm đến.
+  const userMovedRef = useRef(false);
+  const lastTargetKeyRef = useRef('');
   const [mapInstance, setMapInstance] = useState(null);
   const [isSatellite, setIsSatellite] = useState(false);
   const mapCenter = toMapPosition(center) || GOVAP_MAP_CENTER;
@@ -165,7 +168,11 @@ export default function BaseLogisticsMap({
       setMapInstance(map);
     };
     const onClick = (event) => callbacksRef.current.onMapClick?.(event.lngLat);
-    const onMoveStart = () => callbacksRef.current.onMapMovingChange?.(true);
+    const onMoveStart = (event) => {
+      // Chỉ thao tác của người dùng (kéo, cuộn, chụm) mới có originalEvent; lệnh tự căn bản đồ thì không.
+      if (event?.originalEvent) userMovedRef.current = true;
+      callbacksRef.current.onMapMovingChange?.(true);
+    };
     const onMoveEnd = () => {
       callbacksRef.current.onMapMovingChange?.(false);
       callbacksRef.current.onCenterChange?.(map.getCenter());
@@ -193,6 +200,12 @@ export default function BaseLogisticsMap({
 
   useEffect(() => {
     if (!mapInstance || !updateViewport) return;
+    const targetKey = routePositions.length ? routePositions[routePositions.length - 1].join(',') : centerKey;
+    if (lastTargetKeyRef.current !== targetKey) {
+      lastTargetKeyRef.current = targetKey;
+      userMovedRef.current = false;
+    }
+    if (userMovedRef.current) return;
     if (fitRoute && linePositions.length > 1) {
       const bounds = getRouteBounds(linePositions);
       mapInstance.fitBounds([
