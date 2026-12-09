@@ -1557,14 +1557,19 @@ function MotorcycleDriverApp() {
   const liveTarget = liveLeg ? `${liveLeg.target.lat},${liveLeg.target.lng}` : undefined;
   const liveWarehouse = `${khoTong.lat},${khoTong.lng}`;
   const liveTargetAddress = liveLeg?.target.address || (liveLeg?.type === 'warehouse' ? khoTong.address : diemDen);
-  const liveOrigin = `${viTriHienTai.lat},${viTriHienTai.lng}`;
   const liveMapEnabled = tabHienTai === 'bando' && !nationwideMap;
   // Đường chính: vị trí tài xế → điểm cần đến trước (nhấp nháy).
+  const gpsRoute = useRoadDirections([`${viTriHienTai.lat},${viTriHienTai.lng}`, liveTarget], { enabled: liveMapEnabled });
+  // GPS ở xa Gò Vấp mà máy chủ không tìm được đường thì tính tạm từ kho tổng, để bản đồ không chỉ còn đường thẳng.
+  const ngoaiKhuVuc = distanceBetween(viTriHienTai, { lat: GOVAP_MAP_CENTER[0], lng: GOVAP_MAP_CENTER[1] }) > 15;
+  const dungKho = ngoaiKhuVuc && Boolean(gpsRoute.error);
+  const khoRoute = useRoadDirections([liveWarehouse, liveTarget], { enabled: liveMapEnabled && dungKho });
+  const liveOrigin = dungKho ? liveWarehouse : `${viTriHienTai.lat},${viTriHienTai.lng}`;
   const {
     directions: liveDirections,
     error: liveDirectionsError,
     loading: liveDirectionsLoading
-  } = useRoadDirections([liveOrigin, liveTarget], { enabled: liveMapEnabled });
+  } = dungKho ? khoRoute : gpsRoute;
   // Đường các chặng sau: điểm hiện tại → các điểm ưu tiên tiếp theo → (về kho).
   const liveLaterPoints = liveLeg
     ? [
@@ -2084,6 +2089,11 @@ function MotorcycleDriverApp() {
               {gpsMapError && (
                 <div role="alert" className="absolute bottom-16 left-3 right-16 z-[500] rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 shadow-lg">
                   {gpsMapError}
+                </div>
+              )}
+              {dungKho && !nationwideMap && !gpsMapError && (
+                <div role="status" className="absolute bottom-16 left-3 right-16 z-[500] rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 shadow-lg">
+                  Chưa tìm được đường từ vị trí của bạn nên đường đi tạm tính từ kho tổng.
                 </div>
               )}
             </div>
