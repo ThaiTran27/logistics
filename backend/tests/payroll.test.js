@@ -142,3 +142,23 @@ describe('payroll snapshots', () => {
       .toBe('2000');
   });
 });
+
+describe('bảng lương tạm tính', () => {
+  it('chia lương theo ngày công và khớp tổng thực nhận của phiếu lương', () => {
+    const result = payroll.buildPayrollSnapshot({
+      employee: { id: 7 },
+      month: '2026-11',
+      fallbackSalary: { monthly_salary: '2600000', allowance: '260000' },
+      attendanceDates: ['2026-11-02', '2026-11-03'],
+      adjustments: [{ id: 1, adjustment_type: 'deduction', amount: '50000', reason: 'Phạt' }]
+    });
+    expect(payroll.summarizeSnapshot(result)).toMatchObject({
+      attendance_days: 2,
+      base_salary_amount: '200000',
+      allowance_amount: '20000',
+      deductions: '50000',
+      estimated_salary: '170000'
+    });
+    expect(payroll.summarizeSnapshot(result).estimated_salary).toBe(result.net_amount);
+  });
+});

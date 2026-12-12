@@ -99,6 +99,12 @@ function eventContext(event) {
   };
 }
 
+// ===================== CÔNG THỨC TÍNH LƯƠNG =====================
+//   THỰC NHẬN = TỔNG THU NHẬP - TỔNG KHẤU TRỪ
+// Thu nhập: (1) lương cơ bản, (2) phụ cấp, (3) thâm niên, (4) thưởng giao hàng,
+//   (5) hoa hồng, (6) tiền công theo việc, (7) thưởng hiệu suất, (8) thưởng/trừ do Nhân sự ghi.
+// Khấu trừ: (9) bồi thường sự cố, (10) ký quỹ và hoàn tạm ứng.
+// ================================================================
 function buildPayrollSnapshot({
   employee,
   salaryHistory = [],
@@ -122,6 +128,8 @@ function buildPayrollSnapshot({
   const lines = [];
   const salaryDayTotals = new Map();
 
+  // (1) Lương cơ bản = Lương tháng x Số ngày công / 26
+  // (2) Phụ cấp      = Phụ cấp tháng x Số ngày công / 26
   for (const date of uniqueAttendanceDates) {
     const salary = activeSalary(date);
     if (!salary) continue;
@@ -138,6 +146,7 @@ function buildPayrollSnapshot({
   });
   if (baseAllowance > 0n) addLine(lines, 'allowance', 'Phụ cấp theo ngày công', baseAllowance);
 
+  // (3) Thâm niên = Lương cơ bản x % tăng mỗi năm x Số năm làm việc
   const tenureSalary = activeSalary(end) || fallbackSalary;
   const tenureYears = Number(employee.tenure_years || 0);
   if (tenureSalary && tenureYears > 0) {
@@ -160,6 +169,9 @@ function buildPayrollSnapshot({
   const onTimeRate = percentageRate(onTimeCount, onTimeEvents.length);
   const attendanceRate = percentageRate(uniqueAttendanceDates.length, Number(expectedWorkdays));
 
+  // (4) Thưởng giao hàng = Tiền thưởng mỗi đơn x Số đơn giao thành công
+  // (5) Hoa hồng = Giá trị đơn giao thành công x % hoa hồng
+  // (6) Tiền công theo việc: theo quy tắc khu vực, cân nặng, khung giờ; ngày lễ nhân hệ số
   for (const event of events) {
     const salary = activeSalary(dateOnly(event.created_at));
     if (['completed', 'partial_delivery_completed'].includes(event.to_status) && salary) {
@@ -194,6 +206,7 @@ function buildPayrollSnapshot({
     });
   }
 
+  // (7) Thưởng hiệu suất: đạt mức quy định thì được thưởng
   for (const bonusRule of bonusRules) {
     let metricValue = null;
     if (bonusRule.metric_type === 'delivery_success_rate') metricValue = successRate;
@@ -209,6 +222,7 @@ function buildPayrollSnapshot({
     });
   }
 
+  // (8) Thưởng thêm hoặc khoản trừ do Nhân sự ghi nhận
   for (const adjustment of adjustments) {
     const isDeduction = adjustment.adjustment_type === 'deduction';
     addLine(lines, isDeduction ? 'manual_deduction' : 'manual_bonus',
@@ -219,6 +233,7 @@ function buildPayrollSnapshot({
       });
   }
 
+  // (9) Bồi thường sự cố đã xác minh (đã trừ từ ký quỹ thì không trừ lương lần hai)
   for (const incident of incidents) {
     const chargedFromWallet = Number(incident.wallet_deduction_already_applied) === 1;
     addLine(
@@ -242,6 +257,7 @@ function buildPayrollSnapshot({
     );
   }
 
+  // TỔNG THU NHẬP và TỔNG KHẤU TRỪ
   const grossAmount = lines.reduce((sum, line) => (
     line.affects_net && !line.line_type.endsWith('_deduction')
       ? addMoney(sum, line.amount)
@@ -255,6 +271,7 @@ function buildPayrollSnapshot({
   let availableForRepayment = grossAmount > deductionAmount
     ? subtractMoney(grossAmount, deductionAmount)
     : 0n;
+  // (10) Trích ký quỹ, hoàn tạm ứng: chỉ trừ trong phạm vi lương còn lại
   const deductionsToApply = [];
   for (const deduction of payrollDeductions) {
     if (availableForRepayment <= 0n) break;
@@ -273,6 +290,7 @@ function buildPayrollSnapshot({
     availableForRepayment = subtractMoney(availableForRepayment, applied);
   }
 
+  // THỰC NHẬN = TỔNG THU NHẬP - TỔNG KHẤU TRỪ
   const netAmount = subtractMoney(grossAmount, deductionAmount, { allowNegative: true });
   return {
     user_id: Number(employee.id),
@@ -442,6 +460,35 @@ async function getPayrollData(conn, month, { forUpdate = false } = {}) {
   return { employees, snapshots, deductionsByUser };
 }
 
+// Gom các dòng của phiếu lương thành từng cột để bảng tính hiển thị.
+function summarizeSnapshot({ lines, snapshot, deduction_amount: deductionAmount, net_amount: netAmount }) {
+  const total = (match) => lines
+    .filter((line) => match(line.line_type))
+    .reduce((sum, line) => addMoney(sum, line.amount), 0n)
+    .toString();
+  const of = (type) => total((lineType) => lineType === type);
+  return {
+    attendance_days: snapshot.attendance_days,
+    expected_workdays: snapshot.expected_workdays,
+    completed_deliveries: snapshot.delivery_count,
+    base_salary_amount: of('base_salary'),
+    allowance_amount: of('allowance'),
+    tenure_bonus_amount: of('tenure_bonus'),
+    delivery_bonus_amount: of('delivery_bonus'),
+    commission_amount: of('commission'),
+    event_rule_earnings: total((lineType) => lineType.startsWith('event_')),
+    performance_bonus_amount: of('performance_bonus'),
+    manual_bonus: of('manual_bonus'),
+    deductions: String(deductionAmount),
+    estimated_salary: String(netAmount)
+  };
+}
+
+async function estimatePayroll(pool, month) {
+  const { snapshots } = await getPayrollData(pool, month);
+  return new Map(snapshots.map((item) => [item.user_id, summarizeSnapshot(item)]));
+}
+
 async function closePayrollPeriod(pool, month, actor) {
   const { start, end } = rangeForMonth(month);
   return withTransaction(pool, async (conn) => {
@@ -538,7 +585,9 @@ async function closePayrollPeriod(pool, month, actor) {
 module.exports = {
   buildPayrollSnapshot,
   closePayrollPeriod,
+  estimatePayroll,
   payrollError,
   rangeForMonth,
+  summarizeSnapshot,
   validMonth
 };
