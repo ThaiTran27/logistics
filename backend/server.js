@@ -41,12 +41,11 @@ const {
   addMoney,
   calculatePercentage,
   formatMoney,
-  multiplyMoney,
   parseMoney,
   subtractMoney
 } = require('./utils/money');
 const { calculateShippingPrice, selectEffectiveRate, snapshotRate } = require('./services/shippingPricing');
-const { closePayrollPeriod, payrollError, validMonth } = require('./services/payroll');
+const { closePayrollPeriod, estimatePayroll, payrollError, validMonth } = require('./services/payroll');
 const { insertOrderItems, normalizeOrderItems, applyDeliveryItemScans } = require('./services/orderItems');
 const { reverseGeocodeGovap } = require('./services/reverseGeocode');
 const { timDiaChi } = require('./services/timDiaChi');
@@ -87,8 +86,7 @@ if (!JWT_SECRET) {
 const { findGovapWard, isWithinGovapServiceArea, wards: govapWards } = require('./utils/govapArea');
 const {
   calculatePayRuleAmount,
-  selectPayRule,
-  sumPayRuleEarnings
+  selectPayRule
 } = require('./services/payRuleCalculator');
 
 const app = express();
@@ -3505,7 +3503,12 @@ app.get('/api/map/route', authenticateUser, async (req, res) => {
     const routePoints = [from, ...via, to];
     const coordinates = routePoints.map((point) => `${point.lng},${point.lat}`).join(';');
     // OSRM nội bộ trước; OSRM_FALLBACK_URL (tùy chọn, mặc định tắt) dùng khi container định tuyến chưa chạy.
-    const routingUrls = [process.env.OSRM_URL || 'http://localhost:5001', process.env.OSRM_FALLBACK_URL]
+    // Máy chủ OSRM công cộng hay chập chờn, nên luôn thêm một máy dự phòng cuối cùng.
+    const routingUrls = [
+      process.env.OSRM_URL || 'http://localhost:5001',
+      ...String(process.env.OSRM_FALLBACK_URL || '').split(','),
+      'https://routing.openstreetmap.de/routed-car'
+    ]
       .map((url) => String(url || '').trim().replace(/\/+$/, ''))
       .filter((url, index, list) => url && list.indexOf(url) === index);
     let result = null;
@@ -3514,7 +3517,7 @@ app.get('/api/map/route', authenticateUser, async (req, res) => {
       try {
         const response = await fetch(
           `${routingUrl}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=true`,
-          { signal: AbortSignal.timeout(8000) }
+          { signal: AbortSignal.timeout(6000) }
         );
         if (!response.ok) throw new Error(`OSRM HTTP ${response.status}`);
         const candidate = await response.json();
@@ -8722,18 +8725,7 @@ app.get('/api/hr/payroll', async (req, res) => {
       COALESCE(sh.bonus_per_delivery, 0) AS bonus_per_delivery,
       COALESCE(sh.commission_rate, 0) AS commission_rate,
       COALESCE(sh.tenure_raise_percent, 0) AS tenure_raise_percent,
-      GREATEST(0, TIMESTAMPDIFF(YEAR, DATE(u.created_at), CURDATE())) AS tenure_years,
-      (SELECT COUNT(DISTINCT a.work_date) FROM attendance_records a
-        WHERE a.user_id = u.id AND DATE_FORMAT(a.work_date, '%Y-%m') = ?) AS attendance_days,
-      (SELECT COUNT(*) FROM orders o WHERE o.delivery_shipper_id = u.id AND o.status = 'completed'
-        AND DATE_FORMAT(o.updated_at, '%Y-%m') = ?) AS completed_deliveries,
-      (SELECT COALESCE(SUM(o.item_value), 0) FROM orders o
-        WHERE o.delivery_shipper_id = u.id AND o.status = 'completed'
-          AND DATE_FORMAT(o.updated_at, '%Y-%m') = ?) AS monthly_item_value,
-      (SELECT COALESCE(SUM(pa.amount), 0) FROM employee_payroll_adjustments pa
-        WHERE pa.user_id = u.id AND pa.payroll_month = ? AND pa.adjustment_type = 'bonus') AS manual_bonus,
-      (SELECT COALESCE(SUM(pa.amount), 0) FROM employee_payroll_adjustments pa
-        WHERE pa.user_id = u.id AND pa.payroll_month = ? AND pa.adjustment_type = 'deduction') AS deductions
+      GREATEST(0, TIMESTAMPDIFF(YEAR, DATE(u.created_at), CURDATE())) AS tenure_years
     FROM users u
     LEFT JOIN employee_salary_history sh ON sh.user_id = u.id
       AND sh.effective_from <= LAST_DAY(CONCAT(?, '-01'))
@@ -8742,120 +8734,15 @@ app.get('/api/hr/payroll', async (req, res) => {
     ORDER BY u.full_name ASC
   `;
   try {
-    const results = await queryAsync(db, sql, [month, month, month, month, month, month, month]);
-    const events = await queryAsync(
-      db,
-      `SELECT e.actor_id AS user_id,
-          CASE e.to_status
-            WHEN 'completed' THEN 'delivery_success'
-            WHEN 'picked_up' THEN 'pickup'
-            WHEN 'delivery_failed' THEN 'failed_valid'
-            WHEN 'returning' THEN 'return'
-          END AS event_type,
-          DATE_FORMAT(e.created_at, '%Y-%m-%d') AS event_date,
-          DATE_FORMAT(e.created_at, '%H:%i:%s') AS event_time,
-          COALESCE(e.lat, o.receiver_lat, o.shop_lat) AS lat,
-          COALESCE(e.lng, o.receiver_lng, o.shop_lng) AS lng,
-          o.weight_kg, o.item_value AS basis_amount
-          , e.photo_url
-       FROM order_events e
-       JOIN orders o ON o.id = e.order_id
-       LEFT JOIN reason_codes rc ON rc.code = e.reason_code
-       WHERE e.actor_id IS NOT NULL
-         AND e.actor_role IN ('pickup_driver', 'delivery_driver', 'driver')
-         AND e.created_at >= CONCAT(?, '-01')
-         AND e.created_at < DATE_ADD(CONCAT(?, '-01'), INTERVAL 1 MONTH)
-         AND e.to_status IN ('completed', 'picked_up', 'delivery_failed', 'returning')
-         AND (e.to_status != 'delivery_failed' OR (
-           COALESCE(rc.pay_driver_fail_fee, 0) = 1
-           AND e.photo_url IS NOT NULL
-         ))
-       ORDER BY e.created_at`,
-      [month, month]
-    );
-    const rules = await queryAsync(
-      db,
-      `SELECT * FROM pay_rules
-       WHERE effective_from <= LAST_DAY(CONCAT(?, '-01'))
-         AND (effective_to IS NULL OR effective_to >= CONCAT(?, '-01'))
-       ORDER BY effective_from DESC, id DESC`,
-      [month, month]
-    );
-    const holidayRows = await queryAsync(
-      db,
-      "SELECT setting_value FROM system_settings WHERE setting_key = 'HOLIDAY_DATES' LIMIT 1"
-    );
-    let holidayDates = new Set();
-    if (holidayRows.length) {
-      try {
-        const configuredDates = JSON.parse(holidayRows[0].setting_value);
-        if (!Array.isArray(configuredDates)
-          || configuredDates.some((date) => !isValidPricingDate(date))) {
-          throw new TypeError('HOLIDAY_DATES must be a JSON array of YYYY-MM-DD dates.');
-        }
-        holidayDates = new Set(configuredDates);
-      } catch (error) {
-        console.error('Cấu hình ngày lễ HOLIDAY_DATES không hợp lệ:', error);
-        return res.status(500).json({ success: false, message: 'Cấu hình ngày lễ không hợp lệ; vui lòng kiểm tra system_settings.' });
-      }
-    }
-    const payEvents = events.map((event) => {
-      const ward = findGovapWard(event.lat, event.lng);
-      return {
-        userId: event.user_id,
-        eventType: event.event_type,
-        areaCode: ward?.properties?.codeName || 'GOVAP_ALL',
-        eventDate: event.event_date,
-        eventTime: event.event_time,
-        weightKg: event.weight_kg,
-        basisAmount: event.basis_amount
-      };
-    });
-    const ruleEarnings = sumPayRuleEarnings(payEvents, rules, holidayDates);
-    const payroll = results.map((row) => {
-      const salary = parseMoney(row.monthly_salary || 0);
-      const allowanceAmount = parseMoney(row.allowance || 0);
-      const deliveryBonus = multiplyMoney(
-        row.bonus_per_delivery || 0,
-        Number(row.completed_deliveries || 0)
-      );
-      const tenureYears = Number(row.tenure_years || 0);
-      const tenureRaise = calculatePercentage(
-        salary,
-        row.tenure_raise_percent || 0,
-        tenureYears
-      );
-      const commission = calculatePercentage(
-        row.monthly_item_value || 0,
-        row.commission_rate || 0
-      );
-      const manualBonus = parseMoney(row.manual_bonus || 0);
-      const ruleEarning = ruleEarnings.get(Number(row.id)) || 0n;
-      const deductions = parseMoney(row.deductions || 0);
-      const earnings = addMoney(
-        addMoney(
-          addMoney(addMoney(addMoney(addMoney(salary, tenureRaise), allowanceAmount), deliveryBonus), commission),
-          manualBonus
-        ),
-        ruleEarning
-      );
-      const estimatedSalary = subtractMoney(earnings, deductions, { allowNegative: true });
-      return {
-        ...row,
-        monthly_salary: salary.toString(),
-        allowance: allowanceAmount.toString(),
-        tenure_bonus_amount: tenureRaise.toString(),
-        commission_amount: commission.toString(),
-        manual_bonus: manualBonus.toString(),
-        event_rule_earnings: ruleEarning.toString(),
-        deductions: deductions.toString(),
-        estimated_salary: estimatedSalary.toString()
-      };
-    });
+    const [results, estimates] = await Promise.all([
+      queryAsync(db, sql, [month, month]),
+      estimatePayroll(db, month)
+    ]);
+    const payroll = results.map((row) => ({ ...row, ...estimates.get(Number(row.id)) }));
     res.json({ success: true, period: periodInfo, data: payroll });
   } catch (error) {
     console.error('Không thể tính bảng lương theo chính sách hiệu lực:', error);
-    res.status(500).json({ success: false, message: 'Không thể tải hoặc tính chính xác bảng lương.' });
+    res.status(500).json({ success: false, message: error.code === 'PAYROLL_CONFIG_INVALID' ? error.message : 'Không thể tải hoặc tính chính xác bảng lương.' });
   }
 });
 

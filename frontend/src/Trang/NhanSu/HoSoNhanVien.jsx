@@ -322,23 +322,10 @@ export default function HoSoNhanVien() {
     }
   };
 
-  const tinhLuongDuKien = (person) => {
-    if (periodInfo.status === 'locked') {
-      return Number(person.net_amount || person.estimated_salary || 0);
-    }
-    const draft = luongChinhSua[person.id] || {};
-    const salary = Number(draft.monthly_salary ?? person.monthly_salary ?? 0);
-    const allowance = Number(draft.allowance ?? person.allowance ?? 0);
-    const bonusPerDelivery = Number(draft.bonus_per_delivery ?? person.bonus_per_delivery ?? 0);
-    const tenureRaisePercent = Number(draft.tenure_raise_percent ?? person.tenure_raise_percent ?? 0);
-    const tenureBonus = salary * tenureRaisePercent * Number(person.tenure_years || 0) / 100;
-    return salary + tenureBonus + allowance
-      + bonusPerDelivery * Number(person.completed_deliveries || 0)
-      + Number(person.commission_amount || 0)
-      + Number(person.event_rule_earnings || 0)
-      + Number(person.manual_bonus || 0)
-      - Number(person.deductions || 0);
-  };
+  // Số do máy chủ tính, cùng công thức với lúc chốt lương.
+  const tinhLuongDuKien = (person) => Number(
+    (periodInfo.status === 'locked' ? person.net_amount : person.estimated_salary) || 0
+  );
   const vaiTroBangLuong = [...new Set(bangLuong.map((person) => person.role).filter(Boolean))].sort();
   const bangLuongDaLoc = bangLuong.filter((person) => {
     const keyword = boLocBangLuong.keyword.trim().toLocaleLowerCase('vi');
@@ -361,8 +348,11 @@ export default function HoSoNhanVien() {
       'Lương tháng': Number(person.monthly_salary || 0),
       'Số năm thâm niên': Number(person.tenure_years || 0),
       'Phụ trội thâm niên': Number(person.tenure_bonus_amount || 0),
+      'Lương theo ngày công': Number(person.base_salary_amount || 0),
       'Phụ cấp': Number(person.allowance || 0),
-      'Thưởng giao hàng': Number(person.completed_deliveries || 0) * Number(person.bonus_per_delivery || 0),
+      'Phụ cấp theo ngày công': Number(person.allowance_amount || 0),
+      'Thưởng giao hàng': Number(person.delivery_bonus_amount || 0),
+      'Thưởng hiệu suất': Number(person.performance_bonus_amount || 0),
       'Hoa hồng theo giá trị đơn': Number(person.commission_amount || 0),
       'Thưởng theo quy tắc sự kiện': Number(person.event_rule_earnings || 0),
       'Thưởng bổ sung': Number(person.manual_bonus || 0),
@@ -1073,16 +1063,15 @@ export default function HoSoNhanVien() {
                   {bangLuongDaLoc.length ? bangLuongDaLoc.map((person) => {
                     const draft = luongChinhSua[person.id] || {};
                     const estimatedSalary = tinhLuongDuKien(person);
-                    const salary = Number(draft.monthly_salary ?? person.monthly_salary ?? 0);
-                    const tenureRaisePercent = Number(draft.tenure_raise_percent ?? person.tenure_raise_percent ?? 0);
-                    const tenureBonus = salary * tenureRaisePercent * Number(person.tenure_years || 0) / 100;
+                    const tenureBonus = Number(person.tenure_bonus_amount || 0);
+                    const dangSua = Object.keys(draft).length > 0;
                     return (
                       <tr key={person.id}>
                         <td className="p-4"><p className="font-bold">{person.full_name}</p><p className="text-xs text-slate-500">{person.email}</p></td>
                         <td className="p-4">{dichTenChucVu(person.role)}</td>
                         <td className="p-4">{person.attendance_days}</td>
                         <td className="p-4">{person.completed_deliveries}</td>
-                        <td className="p-4"><input type="number" min="0" step="1000" disabled={periodInfo.status === 'locked'} aria-label={`Lương tháng ${person.full_name}`} value={draft.monthly_salary ?? person.monthly_salary} onChange={(event) => capNhatLuongNhap(person.id, 'monthly_salary', event.target.value)} className="w-36 border border-slate-200 p-2 disabled:bg-slate-100" /></td>
+                        <td className="p-4"><input type="number" min="0" step="1000" disabled={periodInfo.status === 'locked'} aria-label={`Lương tháng ${person.full_name}`} value={draft.monthly_salary ?? person.monthly_salary} onChange={(event) => capNhatLuongNhap(person.id, 'monthly_salary', event.target.value)} className="w-36 border border-slate-200 p-2 disabled:bg-slate-100" />{periodInfo.status === 'open' && <span className="mt-1 block text-xs text-slate-500">Theo công: {Number(person.base_salary_amount || 0).toLocaleString('vi-VN')} đ</span>}</td>
                         <td className="p-4"><div className="flex flex-col gap-1"><input type="number" min="0" max="100" step="0.1" disabled={periodInfo.status === 'locked'} aria-label={`Tăng lương thâm niên mỗi năm ${person.full_name}`} value={draft.tenure_raise_percent ?? person.tenure_raise_percent ?? 0} onChange={(event) => capNhatLuongNhap(person.id, 'tenure_raise_percent', event.target.value)} className="w-28 border border-slate-200 p-2 disabled:bg-slate-100" /><span className="text-xs text-slate-500">{person.tenure_years || 0} năm · +{tenureBonus.toLocaleString('vi-VN')} đ</span></div></td>
                         <td className="p-4"><div className="flex flex-col gap-1"><input type="number" min="0" max="100" step="0.1" disabled={periodInfo.status === 'locked'} aria-label={`Hoa hồng theo đơn ${person.full_name}`} value={draft.commission_rate ?? person.commission_rate ?? 0} onChange={(event) => capNhatLuongNhap(person.id, 'commission_rate', event.target.value)} className="w-24 border border-slate-200 p-2 disabled:bg-slate-100" /><span className="text-xs text-slate-500">+{Number(person.commission_amount || 0).toLocaleString('vi-VN')} đ</span></div></td>
                         <td className="p-4"><input type="number" min="0" step="1000" disabled={periodInfo.status === 'locked'} aria-label={`Phụ cấp ${person.full_name}`} value={draft.allowance ?? person.allowance} onChange={(event) => capNhatLuongNhap(person.id, 'allowance', event.target.value)} className="w-32 border border-slate-200 p-2 disabled:bg-slate-100" /></td>
@@ -1090,7 +1079,7 @@ export default function HoSoNhanVien() {
                         <td className="p-4">{Number(person.event_rule_earnings || 0).toLocaleString('vi-VN')} đ</td>
                         <td className="p-4">{Number(person.manual_bonus || 0).toLocaleString('vi-VN')} đ<button type="button" onClick={() => ghiDieuChinhLuong(person, 'bonus')} className="ml-2 rounded bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">+</button></td>
                         <td className="p-4">{periodInfo.status === 'locked' ? formatVnd(person.deduction_amount || person.deductions) : Number(person.deductions || 0).toLocaleString('vi-VN')} đ<button type="button" onClick={() => ghiDieuChinhLuong(person, 'deduction')} className="ml-2 rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">−</button>{periodInfo.status === 'open' && ['pickup_driver', 'delivery_driver'].includes(person.role) && <div className="mt-2 flex flex-col gap-1"><button type="button" onClick={() => themKhauTru(person, 'security_deposit')} className="rounded bg-indigo-50 px-2 py-1 text-left text-[10px] font-bold text-indigo-700">+ Ký quỹ</button><button type="button" onClick={() => themKhauTru(person, 'advance')} className="rounded bg-amber-50 px-2 py-1 text-left text-[10px] font-bold text-amber-700">+ Tạm ứng</button></div>}</td>
-                        <td className="p-4 font-black text-emerald-700">{periodInfo.status === 'locked' ? formatVnd(estimatedSalary) : estimatedSalary.toLocaleString('vi-VN')} đ</td>
+                        <td className="p-4 font-black text-emerald-700">{periodInfo.status === 'locked' ? formatVnd(estimatedSalary) : estimatedSalary.toLocaleString('vi-VN')} đ{periodInfo.status === 'open' && Number(person.performance_bonus_amount || 0) > 0 && <span className="mt-1 block text-xs font-semibold text-slate-500">Gồm thưởng hiệu suất {Number(person.performance_bonus_amount).toLocaleString('vi-VN')} đ</span>}{periodInfo.status === 'open' && dangSua && <span className="mt-1 block text-xs font-semibold text-amber-700">Bấm Lưu để tính lại</span>}</td>
                         <td className="p-4">{periodInfo.status === 'locked' ? <div className="flex flex-col gap-1"><button type="button" onClick={() => taiPhieuLuong(person, 'pdf')} className="rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">PDF</button><button type="button" onClick={() => taiPhieuLuong(person, 'excel')} className="rounded bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">Excel chi tiết</button></div> : <button onClick={() => luuLuong(person)} title="Lưu mức lương" className="bg-emerald-50 p-2.5 text-emerald-700 hover:bg-emerald-100"><Save size={17} /></button>}</td>
                       </tr>
                     );
