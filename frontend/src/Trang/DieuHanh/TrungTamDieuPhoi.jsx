@@ -799,14 +799,6 @@ export default function TrungTamDieuPhoi() {
               <span className="hidden lg:inline flex-1 text-left">Báo Cáo Giám Đốc</span>
             </button>
 
-            <a
-              href="/cham-cong"
-              title="Chấm công"
-              className="flex w-full items-center gap-3 rounded-xl p-3 text-xs font-bold text-slate-400 hover:bg-slate-900 hover:text-white transition-all duration-200 lg:px-4 lg:py-3.5"
-            >
-              <Clock size={18} className="text-slate-500" />
-              <span className="hidden lg:inline flex-1 text-left">Chấm Công Định Vị</span>
-            </a>
           </div>
         </div>
 

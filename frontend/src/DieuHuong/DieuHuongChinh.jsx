@@ -19,11 +19,9 @@ import TrungTamDieuPhoi from '../Trang/DieuHanh/TrungTamDieuPhoi';
 import DoiSoatCOD from '../Trang/KeToan/DoiSoatCOD';
 import BanGiamDoc from '../Trang/Admin/BanGiamDoc';
 import HoSoNhanVien from '../Trang/NhanSu/HoSoNhanVien';
-import ChamCong from '../Trang/NhanSu/ChamCong';
 import TrungTamHoTro from '../Trang/HoTro/TrungTamHoTro';
 import KhongTimThay from '../Trang/KhongTimThay.jsx';
-import { Link, useLocation } from 'react-router-dom';
-import { CalendarCheck } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { getWorkspacePath, normalizeRole } from '../utils/workspaceRoutes.js';
 
 import BaoVeTuyenDuong from './BaoVeTuyenDuong';
@@ -286,9 +284,6 @@ export default function DieuHuongChinh() {
     && getWorkspacePath(userRole) !== '/') {
     return <Navigate to={getWorkspacePath(userRole)} replace />;
   }
-  const isPublicCustomerPage = location.pathname === '/'
-    || ['/dich-vu', '/bang-gia', '/tin-tuc', '/tuyen-dung', '/uoc-tinh-cuoc', '/tim-buu-cuc'].includes(location.pathname)
-    || location.pathname.startsWith('/tin-tuc/');
   const allowedRolesByPath = {
     '/phong-ban-noi-dung': ['content_manager', 'director'],
     '/cua-hang': ['shop'],
@@ -303,11 +298,6 @@ export default function DieuHuongChinh() {
     '/ho-tro': ['director', 'customer_service', 'fleet_manager']
   };
   const normalizedUserRole = normalizeRole(userRole);
-  const showAttendanceShortcut = userRole
-    && allowedRolesByPath[location.pathname]?.includes(normalizedUserRole)
-    && !isPublicCustomerPage
-    && location.pathname !== '/cham-cong'
-    && location.pathname !== '/cua-hang';
 
   return (
     <>
@@ -357,9 +347,8 @@ export default function DieuHuongChinh() {
         <BaoVeTuyenDuong allowedRoles={['hr_manager', 'director']}><HoSoNhanVien /></BaoVeTuyenDuong>
       } />
 
-      <Route path="/cham-cong" element={
-        <BaoVeTuyenDuong allowedRoles={['pickup_driver', 'delivery_driver', 'warehouse_manager', 'fleet_manager', 'linehaul_driver', 'accountant', 'hr_manager', 'director', 'shop', 'content_manager', 'customer_service']}><ChamCong /></BaoVeTuyenDuong>
-      } />
+      {/* Chấm công đã tắt: ai mở đường dẫn cũ thì được đưa về màn làm việc của mình. */}
+      <Route path="/cham-cong" element={<Navigate to={getWorkspacePath(userRole)} replace />} />
 
       <Route path="/admin" element={
         <BaoVeTuyenDuong allowedRoles={['director']}><BanGiamDoc /></BaoVeTuyenDuong>
@@ -373,16 +362,6 @@ export default function DieuHuongChinh() {
     {['/cua-hang', '/tai-xe', '/ke-toan', '/dieu-hanh', '/kho', '/quan-ly-kho'].includes(location.pathname)
       && allowedRolesByPath[location.pathname].includes(normalizedUserRole)
       && <TroLyAI key={location.pathname} role={normalizedUserRole} trang={location.pathname} />}
-    {showAttendanceShortcut && (
-      <Link
-        to="/cham-cong"
-        title="Mở chấm công ca làm việc"
-        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)+12px)] right-3 z-40 flex items-center gap-2.5 rounded-full sm:right-5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 p-3 text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition-all"
-      >
-        <CalendarCheck size={18} />
-        <span className="sr-only">Chấm công</span>
-      </Link>
-    )}
     </>
   );
 }

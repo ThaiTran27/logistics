@@ -13,7 +13,6 @@ import {
   ShieldAlert,
   Briefcase,
   CalendarCheck,
-  Clock3,
   Wallet,
   Save,
   X,
@@ -589,13 +588,6 @@ export default function HoSoNhanVien() {
                   {anToanNghiPhep.filter((p) => p.status === 'pending').length}
                 </span>
               )}
-            </button>
-            <button
-              onClick={() => setTabHienTai('cham-cong')}
-              className={`w-full px-4 py-2.5 rounded-xl font-bold flex items-center gap-3 text-sm transition-all ${tabHienTai === 'cham-cong' ? 'bg-gradient-to-r from-rose-500/15 to-pink-500/10 text-rose-800 border border-rose-200/80 shadow-xs' : 'text-slate-600 hover:bg-slate-50'}`}
-            >
-              <Clock3 size={18} className={tabHienTai === 'cham-cong' ? 'text-rose-600' : 'text-slate-400'} />
-              <span>Bảng Chấm Công</span>
             </button>
             <button
               onClick={() => setTabHienTai('bang-luong')}

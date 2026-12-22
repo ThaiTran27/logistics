@@ -387,7 +387,7 @@ export default function DangNhap() {
             </div>
             <div className="flex items-center gap-2 text-xs font-bold text-blue-100">
               <CheckCircle2 size={16} className="text-emerald-400" />
-              <span>Chấm công & tính lương tự động</span>
+              <span>Tính lương tự động</span>
             </div>
           </div>
         </div>
