@@ -65,8 +65,12 @@ function ghiChuKhoanLuong(group, person, kyDangMo) {
   const nhieu = group.so > 1 ? `${group.so} khoản` : '';
   if (!kyDangMo) return nhieu;
   const vnd = (value) => Number(value || 0).toLocaleString('vi-VN');
-  if (group.key === 'base_salary') return `Lương tháng ${vnd(person.monthly_salary)} đ, tính đủ tháng`;
-  if (group.key === 'allowance') return 'Phụ cấp tháng, tính đủ tháng';
+  if (group.key === 'base_salary' || group.key === 'allowance') {
+    const mucHienTai = group.key === 'base_salary' ? person.monthly_salary : person.allowance;
+    const ten = group.key === 'base_salary' ? 'Lương' : 'Phụ cấp';
+    if (Number(mucHienTai || 0) !== Number(group.tien)) return `Tháng này ${ten.toLowerCase()} có đổi giữa tháng nên tính theo từng ngày (mức hiện tại ${vnd(mucHienTai)} đ)`;
+    return `${ten} tháng ${vnd(mucHienTai)} đ, tính đủ tháng`;
+  }
   if (group.key === 'tenure_bonus') return `${person.tenure_years || 0} năm × ${person.tenure_raise_percent || 0}% × lương cơ bản`;
   if (group.key === 'delivery_bonus') return `${group.so} đơn × ${vnd(person.bonus_per_delivery)} đ`;
   if (group.key === 'commission') return `${person.commission_rate || 0}% × giá trị ${group.so} đơn giao thành công`;
@@ -242,6 +246,7 @@ export default function HoSoNhanVien() {
       if (!refresh.ok || !payroll.success) throw new Error(payroll.message || 'Đã lưu nhưng không thể tải lại bảng lương.');
       setBangLuong(payroll.data || []);
       setLuongChinhSua((current) => { const next = { ...current }; delete next[person.id]; return next; });
+      thongBao(`Đã lưu mức lương cho ${person.full_name}, áp dụng từ ngày ${ngayHieuLucLuong.split('-').reverse().join('/')}.`);
     } catch (error) {
       thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
@@ -1316,7 +1321,7 @@ export default function HoSoNhanVien() {
                   {kyDangMo && (
                     <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
                       <h4 className="text-sm font-black text-slate-800">Chỉnh mức lương</h4>
-                      <p className="text-xs text-slate-500">Sửa xong bấm "Lưu mức lương" để tính lại.</p>
+                      <p className="text-xs text-slate-500">Sửa xong bấm "Lưu mức lương" để tính lại. Mức mới áp dụng từ ngày {ngayHieuLucLuong.split('-').reverse().join('/')}, những ngày trước đó vẫn tính theo mức cũ. Muốn tính cả tháng theo mức mới thì đổi "Ngày hiệu lực khi lưu" ở trên thành ngày đầu tháng.</p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         {oNhap('monthly_salary', 'Lương tháng (đ)', 1000, nguoi.monthly_salary)}
                         {oNhap('allowance', 'Phụ cấp (đ)', 1000, nguoi.allowance)}
