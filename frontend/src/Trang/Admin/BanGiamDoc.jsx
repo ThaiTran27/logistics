@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { 
   BarChart3, TrendingUp, Package, Truck,
@@ -232,12 +231,12 @@ export default function DashboardGiamDoc() {
             <button onClick={() => setTabHienTai('leaders')} className={`shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 ${tabHienTai === 'leaders' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-inner' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
               <Users size={18} /> <span>Quản Lý Trưởng Phòng</span>
             </button>
-            <Link to="/quan-ly-kho" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
+            <a href="/quan-ly-kho" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
               <MapPin size={18} /> <span>Kho Bãi Kho Tổng Gò Vấp</span>
-            </Link>
-            <Link to="/ho-tro" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
+            </a>
+            <a href="/ho-tro" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
               <MessageCircle size={18} /> <span>Chat Với Khách</span>
-            </Link>
+            </a>
           </div>
         </div>
 

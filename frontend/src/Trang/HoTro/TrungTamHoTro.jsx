@@ -1,7 +1,6 @@
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Link } from 'react-router-dom';
 import { ArrowLeft, Headphones, MessageCircle, Phone, Send, UserRound, XCircle } from 'lucide-react';
 import { NoiDungDinhKem, NutDinhKem, guiTepChat } from '../../components/ChatDinhKem.jsx';
 import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
@@ -163,7 +162,7 @@ export default function TrungTamHoTro() {
             <p className="mt-1 text-sm font-bold text-slate-700">{staffName}</p>
           </div>
           <div className="flex gap-2">
-            <Link to={['director', 'admin'].includes(String(localStorage.getItem('role') || localStorage.getItem('user_role') || '').toLowerCase()) ? '/admin' : '/dieu-hanh'} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold hover:bg-slate-50"><ArrowLeft size={16} /> Quay lại</Link>
+            <a href={['director', 'admin'].includes(String(localStorage.getItem('role') || localStorage.getItem('user_role') || '').toLowerCase()) ? '/admin' : '/dieu-hanh'} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold hover:bg-slate-50"><ArrowLeft size={16} /> Quay lại</a>
             <button onClick={loadSessions} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold hover:bg-slate-50">Làm mới hàng chờ</button>
           </div>
         </header>

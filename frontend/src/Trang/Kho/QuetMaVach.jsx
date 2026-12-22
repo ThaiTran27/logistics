@@ -1,6 +1,5 @@
 import { apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import { ScanLine, Barcode, LogOut, Box, ArrowLeft, ArrowRightLeft, CheckCircle, AlertCircle, PackageSearch, Camera, ImagePlus, X, MapPin, Save, Plus, Truck } from 'lucide-react';
 import { Html5Qrcode, Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import BarcodeLabel from 'react-barcode';
@@ -897,12 +896,12 @@ export default function QuetMaVach() {
           
           <div className="flex flex-row overflow-x-auto md:flex-col gap-2 p-3 md:p-5 mt-1">
             {isDirector && (
-              <Link
-                to="/admin"
+              <a
+                href="/admin"
                 className="shrink-0 whitespace-nowrap w-auto md:w-full px-4 py-3 md:px-5 md:py-3.5 rounded-2xl font-bold flex items-center gap-3 transition-all border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
               >
                 <ArrowLeft size={18} /> <span>Về Ban Giám Đốc</span>
-              </Link>
+              </a>
             )}
             {isWarehouseManager && isCentralWarehouse && (
               <button
