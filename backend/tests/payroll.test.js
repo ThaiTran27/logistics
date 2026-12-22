@@ -178,7 +178,7 @@ describe('lương cơ bản khi tắt chấm công', () => {
     expect(result.snapshot.salary_basis).toBe('full_month');
   });
 
-  it('chia theo số ngày hiệu lực khi đổi mức lương giữa tháng', () => {
+  it('lấy mức lương cuối tháng cho cả tháng, chưa chia theo ngày khi đổi lương giữa tháng', () => {
     const result = payroll.buildPayrollSnapshot({
       employee: nhanVien, month: '2026-11', useAttendance: false,
       salaryHistory: [
@@ -186,8 +186,8 @@ describe('lương cơ bản khi tắt chấm công', () => {
         { effective_from: '2026-11-16', effective_to: null, monthly_salary: '6000000', allowance: '0' }
       ]
     });
-    // 15 ngày x 3.000.000 + 15 ngày x 6.000.000, chia 30 ngày
-    expect(payroll.summarizeSnapshot(result).base_salary_amount).toBe('4500000');
+    // Mức đang áp dụng cuối tháng (6.000.000) tính cho cả tháng
+    expect(payroll.summarizeSnapshot(result).base_salary_amount).toBe('6000000');
   });
 
   it('không thưởng chuyên cần khi tắt chấm công, nhưng vẫn trừ khoản phạt và liệt kê từng khoản', () => {

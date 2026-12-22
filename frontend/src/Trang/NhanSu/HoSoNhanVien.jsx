@@ -68,7 +68,6 @@ function ghiChuKhoanLuong(group, person, kyDangMo) {
   if (group.key === 'base_salary' || group.key === 'allowance') {
     const mucHienTai = group.key === 'base_salary' ? person.monthly_salary : person.allowance;
     const ten = group.key === 'base_salary' ? 'Lương' : 'Phụ cấp';
-    if (Number(mucHienTai || 0) !== Number(group.tien)) return `Tháng này ${ten.toLowerCase()} có đổi giữa tháng nên tính theo từng ngày (mức hiện tại ${vnd(mucHienTai)} đ)`;
     return `${ten} tháng ${vnd(mucHienTai)} đ, tính đủ tháng`;
   }
   if (group.key === 'tenure_bonus') return `${person.tenure_years || 0} năm × ${person.tenure_raise_percent || 0}% × lương cơ bản`;
@@ -246,7 +245,7 @@ export default function HoSoNhanVien() {
       if (!refresh.ok || !payroll.success) throw new Error(payroll.message || 'Đã lưu nhưng không thể tải lại bảng lương.');
       setBangLuong(payroll.data || []);
       setLuongChinhSua((current) => { const next = { ...current }; delete next[person.id]; return next; });
-      thongBao(`Đã lưu mức lương cho ${person.full_name}, áp dụng từ ngày ${ngayHieuLucLuong.split('-').reverse().join('/')}.`);
+      thongBao(`Đã lưu mức lương cho ${person.full_name}.`);
     } catch (error) {
       thongBao(error.message || 'Lỗi kết nối máy chủ.');
     }
@@ -1321,7 +1320,7 @@ export default function HoSoNhanVien() {
                   {kyDangMo && (
                     <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
                       <h4 className="text-sm font-black text-slate-800">Chỉnh mức lương</h4>
-                      <p className="text-xs text-slate-500">Sửa xong bấm "Lưu mức lương" để tính lại. Mức mới áp dụng từ ngày {ngayHieuLucLuong.split('-').reverse().join('/')}, những ngày trước đó vẫn tính theo mức cũ. Muốn tính cả tháng theo mức mới thì đổi "Ngày hiệu lực khi lưu" ở trên thành ngày đầu tháng.</p>
+                      <p className="text-xs text-slate-500">Sửa xong bấm "Lưu mức lương" để tính lại. Lương và phụ cấp tính theo mức hiện tại cho cả tháng.</p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         {oNhap('monthly_salary', 'Lương tháng (đ)', 1000, nguoi.monthly_salary)}
                         {oNhap('allowance', 'Phụ cấp (đ)', 1000, nguoi.allowance)}

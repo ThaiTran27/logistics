@@ -135,9 +135,10 @@ function buildPayrollSnapshot({
   // (2) Phụ cấp      = Phụ cấp tháng x Số ngày công / 26
   // Không dùng chấm công: mỗi ngày trong tháng đều tính, nên lương không đổi thì bằng đúng lương tháng.
   const daysInMonth = Number(end.slice(8, 10));
+  // Không dùng chấm công: lấy mức lương đang áp dụng ở cuối tháng cho cả tháng (chưa chia theo ngày khi đổi lương giữa tháng).
   const paidDates = useAttendance
     ? uniqueAttendanceDates
-    : Array.from({ length: daysInMonth }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`);
+    : Array.from({ length: daysInMonth }, () => end);
   for (const date of paidDates) {
     const salary = activeSalary(date);
     if (!salary) continue;
