@@ -2,7 +2,8 @@ import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { GOVAP_MAP_CENTER } from '../../utils/govapMap.js';
-import { Truck, MapPin, Navigation, Search, CheckCircle, Clock, Map, FileText, Send, Zap, Users, Package, ShieldCheck, RotateCw, AlertCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MessageCircle, Truck, MapPin, Navigation, Search, CheckCircle, Clock, Map, FileText, Send, Zap, Users, Package, ShieldCheck, RotateCw, AlertCircle } from 'lucide-react';
 import { getOrderStatusLabel, isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import DispatcherRouteBoard from './DispatcherRouteBoard.jsx';
 import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
@@ -798,6 +799,14 @@ export default function TrungTamDieuPhoi() {
               <FileText size={18} className={tabHienTai === 'baocao' ? 'text-white' : 'text-slate-500'} />
               <span className="hidden lg:inline flex-1 text-left">Báo Cáo Giám Đốc</span>
             </button>
+            <Link
+              to="/ho-tro"
+              title="Trung tâm hỗ trợ: chat với khách"
+              className="flex w-full items-center gap-3 rounded-xl p-3 text-xs font-bold text-slate-400 transition-all duration-200 hover:bg-slate-900 hover:text-white lg:px-4 lg:py-3.5"
+            >
+              <MessageCircle size={18} className="text-slate-500" />
+              <span className="hidden lg:inline flex-1 text-left">Chat Với Khách</span>
+            </Link>
 
           </div>
         </div>

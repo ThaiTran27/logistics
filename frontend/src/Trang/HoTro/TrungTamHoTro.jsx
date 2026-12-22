@@ -1,7 +1,9 @@
 import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Headphones, MessageCircle, Phone, Send, UserRound, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Headphones, MessageCircle, Phone, Send, UserRound, XCircle } from 'lucide-react';
+import { NoiDungDinhKem, NutDinhKem, guiTepChat } from '../../components/ChatDinhKem.jsx';
 import { OrderStatusBadge } from '../../utils/orderStatus.jsx';
 import { xacNhan } from '../../utils/hopThoai.jsx';
 
@@ -120,6 +122,20 @@ export default function TrungTamHoTro() {
     });
   };
 
+  const sendAttachment = async (tep) => {
+    if (!tep || !selected || sending) return;
+    setSending(true);
+    try {
+      const data = await guiTepChat(selected.id, tep);
+      setError('');
+      setMessages((current) => current.some((item) => String(item.id) === String(data.id)) ? current : [...current, data]);
+    } catch (requestError) {
+      setError(requestError.message || 'Không gửi được tệp.');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const closeSession = async () => {
     if (!selected || !await xacNhan('Kết thúc phiên hỗ trợ này?')) return;
     try {
@@ -146,7 +162,10 @@ export default function TrungTamHoTro() {
             <p className="mt-1 text-sm text-slate-500">Hàng chờ khách hàng và hội thoại trực tiếp.</p>
             <p className="mt-1 text-sm font-bold text-slate-700">{staffName}</p>
           </div>
-          <button onClick={loadSessions} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold hover:bg-slate-50">Làm mới hàng chờ</button>
+          <div className="flex gap-2">
+            <Link to={['director', 'admin'].includes(String(localStorage.getItem('role') || localStorage.getItem('user_role') || '').toLowerCase()) ? '/admin' : '/dieu-hanh'} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold hover:bg-slate-50"><ArrowLeft size={16} /> Quay lại</Link>
+            <button onClick={loadSessions} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold hover:bg-slate-50">Làm mới hàng chờ</button>
+          </div>
         </header>
 
         {error && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
@@ -186,12 +205,14 @@ export default function TrungTamHoTro() {
                       <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${message.sender_type === 'customer' ? 'border border-slate-200 bg-white' : 'bg-blue-700 text-white'}`}>
                         {message.sender_type === 'agent' && <span className="mb-1 block text-[10px] font-black uppercase text-blue-100">{message.sender_name || 'Nhân viên'}</span>}
                         {message.message}
+                        <NoiDungDinhKem url={message.image_url} />
                       </div>
                     </div>
                   ))}
                   <div ref={endRef} />
                 </div>
                 <form onSubmit={sendMessage} className="flex gap-2 border-t p-3">
+                  <NutDinhKem disabled={sending} onChon={sendAttachment} onLoi={setError} />
                   <input value={messageText} onChange={(event) => setMessageText(event.target.value)} maxLength={2000} placeholder="Nhập tin nhắn trả lời..." className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none" />
                   <button disabled={sending || !messageText.trim()} className="rounded-lg bg-blue-700 px-4 text-white disabled:opacity-50"><Send size={17} /></button>
                 </form>

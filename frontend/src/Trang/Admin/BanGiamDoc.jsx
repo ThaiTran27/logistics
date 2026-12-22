@@ -4,7 +4,7 @@ import { API_URL, apiFetch as fetch } from '../../utils/apiFetch.js';
 import { 
   BarChart3, TrendingUp, Package, Truck,
   FileText, CheckCircle, LogOut,
-  Activity, Users, Clock, XCircle, Calendar, MapPin, Filter
+  Activity, Users, Clock, XCircle, Calendar, MapPin, Filter, MessageCircle
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import BaseLogisticsMap from '../../components/maps/BaseLogisticsMap.jsx';
@@ -234,6 +234,9 @@ export default function DashboardGiamDoc() {
             </button>
             <Link to="/quan-ly-kho" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
               <MapPin size={18} /> <span>Kho Bãi Kho Tổng Gò Vấp</span>
+            </Link>
+            <Link to="/ho-tro" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
+              <MessageCircle size={18} /> <span>Chat Với Khách</span>
             </Link>
           </div>
         </div>

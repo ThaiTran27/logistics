@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, MessageCircle, Send, X } from 'lucide-react';
+import { MessageCircle, Send, X } from 'lucide-react';
+import { NoiDungDinhKem, NutDinhKem, guiTepChat } from '../components/ChatDinhKem.jsx';
 import { io } from 'socket.io-client';
-import { API_URL, apiFetch as fetch, resolveApiAssetUrl } from '../utils/apiFetch.js';
+import { API_URL, apiFetch as fetch } from '../utils/apiFetch.js';
 
 
 export default function DriverOrderChat({ order, onClose }) {
@@ -12,7 +13,6 @@ export default function DriverOrderChat({ order, onClose }) {
   const [busy, setBusy] = useState(true);
   const [imageBusy, setImageBusy] = useState(false);
   const endRef = useRef(null);
-  const imageInputRef = useRef(null);
   const sessionIdRef = useRef(null);
   const socketRef = useRef(null);
 
@@ -85,26 +85,15 @@ export default function DriverOrderChat({ order, onClose }) {
     });
   };
 
-  const sendImage = async (event) => {
-    const image = event.target.files?.[0];
-    event.target.value = '';
-    if (!image || !session || imageBusy || busy) return;
+  const sendImage = async (tep) => {
+    if (!tep || !session || imageBusy || busy) return;
     setImageBusy(true);
     setError('');
     try {
-      const formData = new FormData();
-      formData.append('image', image);
-      const response = await fetch(`${API_URL}/api/chat/sessions/${session.id}/images`, {
-        method: 'POST',
-        body: formData
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || 'Không thể gửi ảnh.');
-      setMessages((current) => current.some((item) => String(item.id) === String(result.data.id))
-        ? current
-        : [...current, result.data]);
+      const data = await guiTepChat(session.id, tep);
+      setMessages((current) => current.some((item) => String(item.id) === String(data.id)) ? current : [...current, data]);
     } catch (requestError) {
-      setError(requestError.message || 'Không thể gửi ảnh.');
+      setError(requestError.message || 'Không thể gửi tệp.');
     } finally {
       setImageBusy(false);
     }
@@ -124,15 +113,14 @@ export default function DriverOrderChat({ order, onClose }) {
               <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${message.sender_type === 'driver' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>
                 {message.sender_type !== 'driver' && <span className="mb-1 block text-[10px] font-black uppercase text-blue-700">{message.sender_name || 'Người nhận'}</span>}
                 {message.message && <p>{message.message}</p>}
-                {message.image_url && <a href={resolveApiAssetUrl(message.image_url)} target="_blank" rel="noreferrer"><img src={resolveApiAssetUrl(message.image_url)} alt="Ảnh trong tin nhắn" className="mt-1 max-h-56 max-w-full rounded-lg object-contain" /></a>}
+                <NoiDungDinhKem url={message.image_url} />
               </div>
             </div>
           ))}
           <div ref={endRef} />
         </div>
         <form onSubmit={sendMessage} className="flex gap-2 border-t p-3">
-          <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={sendImage} />
-          <button type="button" disabled={imageBusy || busy} aria-label="Gửi ảnh" onClick={() => imageInputRef.current?.click()} className="rounded-full border border-slate-300 p-3 text-slate-600 disabled:opacity-50"><ImagePlus size={16} /></button>
+          <NutDinhKem disabled={imageBusy || busy} onChon={sendImage} onLoi={setError} />
           <input value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} placeholder="Nhập tin nhắn..." className="min-w-0 flex-1 rounded-full border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500" />
           <button disabled={!text.trim() || busy} aria-label="Gửi tin nhắn" className="rounded-full bg-blue-700 p-3 text-white disabled:opacity-50"><Send size={16} /></button>
         </form>

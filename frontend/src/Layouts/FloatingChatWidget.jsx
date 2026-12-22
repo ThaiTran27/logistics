@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { MessageCircle, Send, X, Bot, Headphones, ArrowLeft, ImagePlus } from 'lucide-react';
+import { MessageCircle, Send, X, Bot, Headphones, ArrowLeft } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { API_URL, apiFetch as fetch, resolveApiAssetUrl } from '../utils/apiFetch.js';
+import { API_URL, apiFetch as fetch } from '../utils/apiFetch.js';
+import { NoiDungDinhKem, NutDinhKem, guiTepChat } from '../components/ChatDinhKem.jsx';
 
 const chatSocket = io(API_URL);
 
@@ -19,7 +20,6 @@ export default function FloatingChatWidget() {
   const [busy, setBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const endRef = useRef(null);
-  const imageInputRef = useRef(null);
   const activeSessionId = useRef(null);
 
   useEffect(() => {
@@ -189,27 +189,15 @@ export default function FloatingChatWidget() {
 
   const batDauChatAI = () => taoPhienChat('ai');
 
-  const guiAnh = async (event) => {
-    const image = event.target.files?.[0];
-    event.target.value = '';
-    if (!image || !session?.driver_id || mode !== 'live' || imageBusy) return;
+  const guiTep = async (tep) => {
+    if (!tep || !session || mode !== 'live' || imageBusy) return;
     setImageBusy(true);
     setError('');
     try {
-      const formData = new FormData();
-      formData.append('image', image);
-      const response = await fetch(`${API_URL}/api/chat/sessions/${session.id}/images`, {
-        method: 'POST',
-        headers: { 'X-Chat-Token': session.guest_token },
-        body: formData
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || 'Không thể gửi ảnh.');
-      setMessages((existing) => existing.some((item) => String(item.id) === String(result.data.id))
-        ? existing
-        : [...existing, result.data]);
+      const data = await guiTepChat(session.id, tep, { 'X-Chat-Token': session.guest_token });
+      setMessages((existing) => existing.some((item) => String(item.id) === String(data.id)) ? existing : [...existing, data]);
     } catch (requestError) {
-      setError(requestError.message || 'Không thể gửi ảnh.');
+      setError(requestError.message || 'Không thể gửi tệp.');
     } finally {
       setImageBusy(false);
     }
@@ -426,11 +414,7 @@ export default function FloatingChatWidget() {
                         </span>
                       )}
                       {message.message && <p>{message.message}</p>}
-                      {message.image_url && (
-                        <a href={resolveApiAssetUrl(message.image_url)} target="_blank" rel="noreferrer">
-                          <img src={resolveApiAssetUrl(message.image_url)} alt="Ảnh đính kèm" className="mt-1.5 max-h-56 max-w-full rounded-xl object-contain border border-slate-200" />
-                        </a>
-                      )}
+                      <NoiDungDinhKem url={message.image_url} />
                     </div>
                   </div>
                 ))}
@@ -445,19 +429,8 @@ export default function FloatingChatWidget() {
               </div>
 
               <form onSubmit={guiTinNhan} className="flex gap-2 border-t border-slate-100 bg-white p-3">
-                {mode === 'live' && session?.driver_id && (
-                  <>
-                    <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={guiAnh} />
-                    <button
-                      type="button"
-                      disabled={imageBusy || busy || session?.status === 'closed'}
-                      aria-label="Gửi ảnh"
-                      onClick={() => imageInputRef.current?.click()}
-                      className="rounded-full border border-slate-200 hover:bg-slate-50 p-2.5 text-slate-600 transition-colors disabled:opacity-50"
-                    >
-                      <ImagePlus size={17} />
-                    </button>
-                  </>
+                {mode === 'live' && session && (
+                  <NutDinhKem disabled={imageBusy || busy || session?.status === 'closed'} onChon={guiTep} onLoi={setError} />
                 )}
                 <input
                   disabled={session?.status === 'closed'}

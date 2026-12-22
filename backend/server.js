@@ -543,10 +543,30 @@ const newsImageUpload = multer({
     cb(null, true);
   }
 });
+// Tệp đính kèm trong chat: ảnh, PDF và ghi âm. Loại tệp suy ra từ MIME, đồng thời kiểm tra chữ ký đầu tệp.
+const chatAttachmentTypes = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf',
+  'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav'
+};
+const baseMime = (mimetype) => String(mimetype || '').split(';')[0].trim().toLowerCase();
+const chatAttachmentSignatureOk = (extension, head) => {
+  const ascii = (from, to) => head.subarray(from, to).toString('latin1');
+  if (extension === 'jpg') return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  if (extension === 'png') return head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  if (extension === 'webp') return ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
+  if (extension === 'pdf') return ascii(0, 4) === '%PDF';
+  if (extension === 'webm') return head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  if (extension === 'ogg') return ascii(0, 4) === 'OggS';
+  if (extension === 'mp3') return ascii(0, 3) === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0);
+  if (extension === 'm4a') return ascii(4, 8) === 'ftyp';
+  if (extension === 'wav') return ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE';
+  return false;
+};
 const chatImageStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => {
-    const extension = file.mimetype === 'image/jpeg' ? 'jpg' : file.mimetype === 'image/webp' ? 'webp' : 'png';
+    const extension = chatAttachmentTypes[baseMime(file.mimetype)] || 'bin';
     cb(null, `chat-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${extension}`);
   }
 });
@@ -554,19 +574,33 @@ const chatImageUpload = multer({
   storage: chatImageStorage,
   limits: { fileSize: 8 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
-    const allowedImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)
-      && /\.(jpe?g|png|webp)$/i.test(path.extname(file.originalname));
-    if (!allowedImage) return cb(new Error('Ảnh chat chỉ chấp nhận định dạng JPG, PNG hoặc WEBP.'));
+    if (!chatAttachmentTypes[baseMime(file.mimetype)]) {
+      return cb(new Error('Chỉ gửi được ảnh (JPG, PNG, WEBP), tệp PDF hoặc ghi âm.'));
+    }
     cb(null, true);
   }
 });
 const parseChatImage = (req, res, next) => {
   chatImageUpload.single('image')(req, res, (error) => {
-    if (!error) return next();
-    const message = error.code === 'LIMIT_FILE_SIZE'
-      ? 'Ảnh chat không được vượt quá 8 MB.'
-      : error.message || 'Không thể tải ảnh chat lên.';
-    return res.status(400).json({ success: false, message });
+    if (error) {
+      const message = error.code === 'LIMIT_FILE_SIZE'
+        ? 'Tệp đính kèm không được vượt quá 8 MB.'
+        : error.message || 'Không thể tải tệp lên.';
+      return res.status(400).json({ success: false, message });
+    }
+    if (!req.file) return next();
+    const extension = path.extname(req.file.filename).slice(1);
+    fs.open(req.file.path, 'r', (openError, fd) => {
+      if (openError) return res.status(500).json({ success: false, message: 'Không thể kiểm tra tệp đính kèm.' });
+      const head = Buffer.alloc(12);
+      fs.read(fd, head, 0, 12, 0, () => {
+        fs.close(fd, () => {
+          if (chatAttachmentSignatureOk(extension, head)) return next();
+          fs.unlink(req.file.path, () => {});
+          return res.status(400).json({ success: false, message: 'Nội dung tệp không đúng định dạng đã chọn.' });
+        });
+      });
+    });
   });
 };
 const parseNewsImage = (req, res, next) => {
@@ -2315,7 +2349,7 @@ app.get('/api/chat/sessions', requireChatAgent, (req, res) => {
   const sql = `
     SELECT s.id, s.mode, s.customer_user_id, s.customer_name, s.customer_phone,
       s.status, s.assigned_agent_id, s.created_at, s.updated_at,
-      (SELECT m.message FROM chat_messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) AS latest_message
+      (SELECT IF(m.message = '', '[Tệp đính kèm]', m.message) FROM chat_messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) AS latest_message
     FROM chat_sessions s
     WHERE s.mode = 'live' AND s.driver_id IS NULL AND s.status <> 'closed'
     ORDER BY (s.status = 'waiting') DESC, s.updated_at DESC
@@ -2370,10 +2404,7 @@ app.post('/api/chat/sessions/:id/images', limitPublicChatImages, (req, res, next
       const session = sessions[0];
       if (!session) return res.status(404).json({ success: false, message: 'Không tìm thấy phiên chat.' });
       if (session.mode !== 'live') {
-        return res.status(400).json({ success: false, message: 'Chỉ phiên chat trực tiếp mới hỗ trợ gửi ảnh.' });
-      }
-      if (!session.driver_id) {
-        return res.status(400).json({ success: false, message: 'Chỉ chat trực tiếp với tài xế mới hỗ trợ gửi ảnh.' });
+        return res.status(400).json({ success: false, message: 'Chỉ phiên chat trực tiếp mới hỗ trợ gửi tệp.' });
       }
       if (session.status === 'closed') {
         return res.status(409).json({ success: false, message: 'Phiên chat đã kết thúc.' });
@@ -2408,7 +2439,7 @@ app.post('/api/chat/sessions/:id/images', limitPublicChatImages, (req, res, next
     }
   );
 }, parseChatImage, (req, res) => {
-  if (!req.file) return res.status(400).json({ success: false, message: 'Vui lòng chọn ảnh để gửi.' });
+  if (!req.file) return res.status(400).json({ success: false, message: 'Vui lòng chọn tệp để gửi.' });
   const { session, senderType, senderId, senderName } = req.chatImageContext;
   const imageUrl = `/uploads/${req.file.filename}`;
   const removeUploadedImage = () => {
