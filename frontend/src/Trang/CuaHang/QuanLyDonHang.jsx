@@ -2461,7 +2461,7 @@ export default function QuanLyDonHang() {
               <div className="border border-black p-3 rounded">
                 <p className="font-bold text-xs mb-1">TỪ:</p>
                 <p className="font-black text-lg">{shopName}</p>
-                <p className="text-sm">Hotline: 1900 1234</p>
+                <p className="text-sm">Hotline: 1900 8095</p>
               </div>
               <div className="border border-black p-3 rounded bg-gray-100">
                 <p className="font-bold text-xs mb-1">ĐẾN:</p>
