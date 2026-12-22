@@ -295,7 +295,7 @@ export default function DieuHuongChinh() {
     '/nhan-su': ['hr_manager', 'director'],
     '/cham-cong': ['pickup_driver', 'delivery_driver', 'warehouse_manager', 'fleet_manager', 'linehaul_driver', 'accountant', 'hr_manager', 'director', 'shop', 'content_manager', 'customer_service'],
     '/admin': ['director'],
-    '/ho-tro': ['director', 'customer_service', 'fleet_manager']
+    '/ho-tro': ['director', 'fleet_manager']
   };
   const normalizedUserRole = normalizeRole(userRole);
 
@@ -354,7 +354,7 @@ export default function DieuHuongChinh() {
         <BaoVeTuyenDuong allowedRoles={['director']}><BanGiamDoc /></BaoVeTuyenDuong>
       } />
       <Route path="/ho-tro" element={
-        <BaoVeTuyenDuong allowedRoles={['admin', 'director', 'customer_service', 'customer_support', 'cskh', 'support', 'fleet_manager', 'fleet', 'coordinator', 'dispatcher', 'dieu_hanh']}><TrungTamHoTro /></BaoVeTuyenDuong>
+        <BaoVeTuyenDuong allowedRoles={['admin', 'director', 'fleet_manager', 'fleet', 'coordinator', 'dispatcher', 'dieu_hanh']}><TrungTamHoTro /></BaoVeTuyenDuong>
       } />
       <Route path="*" element={<KhongTimThay />} />
     </Routes>

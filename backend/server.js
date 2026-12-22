@@ -153,7 +153,9 @@ const limitPublicChatSessions = createRateLimitMiddleware({
   scope: 'chat-session',
   ipLimit: positiveInteger(process.env.PUBLIC_CHAT_RATE_LIMIT_IP, 20),
   resourceLimit: positiveInteger(process.env.PUBLIC_CHAT_RATE_LIMIT_ORDER, 5),
+  // Khách không có mã vận đơn thì giới hạn theo số điện thoại, tránh một người mở hàng loạt phiên chat.
   getResource: (req) => String(req.body.tracking_code || '').trim().toUpperCase()
+    || (req.body.mode === 'live' ? `SDT:${String(req.body.customer_phone || '').replace(/\D/g, '')}` : '')
 });
 const limitPublicChatImages = createRateLimitMiddleware({
   limiter: publicChatRateLimiter,
@@ -163,10 +165,22 @@ const limitPublicChatImages = createRateLimitMiddleware({
   getResource: (req) => String(req.params.id || '')
 });
 
+// Chỉ Điều phối (và Ban giám đốc, quản trị) được nhận và trả lời chat của khách.
 const chatAgentRoles = new Set([
-  'admin', 'director', 'customer_service', 'customer_support', 'cskh', 'support',
-  'fleet_manager', 'fleet', 'coordinator', 'dispatcher', 'dieu_hanh'
+  'admin', 'director', 'fleet_manager', 'fleet', 'coordinator', 'dispatcher', 'dieu_hanh'
 ]);
+// Khách (không đăng nhập) chỉ được gửi tối đa 12 tin trong 60 giây mỗi phiên, chống nhắn dồn dập.
+const guestChatBursts = new Map();
+const guestChatBurstExceeded = (sessionId, now = Date.now()) => {
+  const recent = (guestChatBursts.get(sessionId) || []).filter((time) => now - time < 60 * 1000);
+  if (recent.length >= 12) { guestChatBursts.set(sessionId, recent); return true; }
+  recent.push(now);
+  guestChatBursts.set(sessionId, recent);
+  if (guestChatBursts.size > 5000) {
+    for (const [key, times] of guestChatBursts) if (!times.some((time) => now - time < 60 * 1000)) guestChatBursts.delete(key);
+  }
+  return false;
+};
 const driverRoles = new Set(['pickup_driver', 'delivery_driver']);
 const staffRoles = new Set([
   'pickup_driver', 'delivery_driver', 'warehouse_manager', 'fleet_manager',
@@ -924,6 +938,9 @@ io.on('connection', (socket) => {
       }
       if (session.status === 'closed') return acknowledge({ success: false, message: 'Phiên chat đã kết thúc.' });
       const senderType = agent ? 'agent' : driver ? 'driver' : 'customer';
+      if (senderType === 'customer' && guestChatBurstExceeded(sessionId)) {
+        return acknowledge({ success: false, message: 'Bạn nhắn quá nhanh, vui lòng chờ vài giây rồi gửi tiếp.' });
+      }
       const senderId = agent || driver ? socket.data.authUser.id : null;
       const persistMessage = () => db.query(
         'INSERT INTO chat_messages (session_id, sender_type, sender_id, message) VALUES (?, ?, ?, ?)',

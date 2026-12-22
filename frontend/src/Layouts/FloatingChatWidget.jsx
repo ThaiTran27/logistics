@@ -280,7 +280,7 @@ export default function FloatingChatWidget() {
               <div>
                 <p className="font-black text-sm tracking-tight leading-tight">SmartLogistics Trực Tuyến</p>
                 <p className="text-[11px] text-blue-200 font-medium">
-                  {mode === 'ai' ? 'Trợ lý AI 24/7' : session?.driver_id ? `Tài xế giao đơn #${session.tracking_code || ''}` : mode === 'live' ? 'Nhân viên CSKH' : 'Chọn kênh hỗ trợ'}
+                  {mode === 'ai' ? 'Trợ lý AI 24/7' : session?.driver_id ? `Tài xế giao đơn #${session.tracking_code || ''}` : mode === 'live' ? 'Nhân viên Điều phối' : 'Chọn kênh hỗ trợ'}
                 </p>
               </div>
             </div>
@@ -326,7 +326,7 @@ export default function FloatingChatWidget() {
                 </div>
                 <div>
                   <b className="block text-slate-900 text-sm font-bold group-hover:text-emerald-600 transition-colors">
-                    {trackingCode ? 'Nhắn Tin Trực Tiếp Với Tài Xế' : 'Gặp Nhân Viên CSKH'}
+                    {trackingCode ? 'Nhắn Tin Trực Tiếp Với Tài Xế' : 'Gặp Nhân Viên Điều Phối'}
                   </b>
                   <p className="text-xs text-slate-500 mt-0.5 leading-relaxed font-medium">
                     {trackingCode ? 'Liên hệ trực tiếp với bưu tá đang cầm kiện hàng của bạn.' : 'Nhân viên hỗ trợ sẽ tiếp nhận và giải quyết khiếu nại.'}
@@ -422,7 +422,7 @@ export default function FloatingChatWidget() {
                     }`}>
                       {message.sender_type !== 'customer' && (
                         <span className="mb-1 block text-[10px] font-black uppercase text-blue-600 tracking-wide">
-                          {message.sender_type === 'bot' ? 'Trợ lý AI' : message.sender_type === 'driver' ? message.sender_name || 'Tài xế giao hàng' : message.sender_name || 'CSKH'}
+                          {message.sender_type === 'bot' ? 'Trợ lý AI' : message.sender_type === 'driver' ? message.sender_name || 'Tài xế giao hàng' : message.sender_name || 'Điều phối'}
                         </span>
                       )}
                       {message.message && <p>{message.message}</p>}
