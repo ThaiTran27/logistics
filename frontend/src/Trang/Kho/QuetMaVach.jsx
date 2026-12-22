@@ -1,6 +1,7 @@
 import { apiFetch as fetch } from '../../utils/apiFetch.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { ScanLine, Barcode, LogOut, Box, ArrowRightLeft, CheckCircle, AlertCircle, PackageSearch, Camera, ImagePlus, X, MapPin, Save, Plus, Truck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ScanLine, Barcode, LogOut, Box, ArrowLeft, ArrowRightLeft, CheckCircle, AlertCircle, PackageSearch, Camera, ImagePlus, X, MapPin, Save, Plus, Truck } from 'lucide-react';
 import { Html5Qrcode, Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import BarcodeLabel from 'react-barcode';
 import { isOrderWaitOverdue, OrderStatusBadge } from '../../utils/orderStatus.jsx';
@@ -82,6 +83,7 @@ export default function QuetMaVach() {
   const imageInputRef = useRef(null);
   const warehouseName = localStorage.getItem('full_name') || 'Thủ Kho';
   const isWarehouseManager = (localStorage.getItem('role') || localStorage.getItem('user_role')) === 'warehouse_manager';
+  const isDirector = ['director', 'admin'].includes(localStorage.getItem('role') || localStorage.getItem('user_role'));
   const selectedWarehouse = danhSachKho.find((warehouse) => String(warehouse.id) === String(warehouseId));
   const isCentralWarehouse = selectedWarehouse
     ? selectedWarehouse.warehouse_type === 'central'
@@ -894,6 +896,14 @@ export default function QuetMaVach() {
           </div>
           
           <div className="flex flex-row overflow-x-auto md:flex-col gap-2 p-3 md:p-5 mt-1">
+            {isDirector && (
+              <Link
+                to="/admin"
+                className="shrink-0 whitespace-nowrap w-auto md:w-full px-4 py-3 md:px-5 md:py-3.5 rounded-2xl font-bold flex items-center gap-3 transition-all border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+              >
+                <ArrowLeft size={18} /> <span>Về Ban Giám Đốc</span>
+              </Link>
+            )}
             {isWarehouseManager && isCentralWarehouse && (
               <button
                 onClick={() => setTabKho('overview')}

@@ -233,7 +233,7 @@ export default function DashboardGiamDoc() {
               <Users size={18} /> <span>Quản Lý Trưởng Phòng</span>
             </button>
             <Link to="/quan-ly-kho" className="shrink-0 whitespace-nowrap px-4 py-3 lg:px-5 lg:py-3.5 rounded-2xl font-bold text-left transition-all flex items-center gap-3 text-slate-400 hover:bg-white/5 hover:text-white">
-              <MapPin size={18} /> <span>Quản Lý Kho & Kho Con</span>
+              <MapPin size={18} /> <span>Kho Bãi Kho Tổng Gò Vấp</span>
             </Link>
           </div>
         </div>
