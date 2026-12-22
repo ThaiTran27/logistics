@@ -2391,32 +2391,37 @@ export default function QuanLyDonHang() {
             
             <h3 className="text-2xl font-black text-slate-800 mb-6 flex items-center gap-2"><Printer className="text-blue-500"/> Xem trước bản in</h3>
             
-            <div className="border-2 border-dashed border-blue-200 bg-blue-50/30 p-6 rounded-2xl flex flex-col items-center justify-center text-center">
-              <h1 className="text-3xl font-black tracking-tight text-slate-800 mb-2">SmartLogistics</h1>
-              <div className="bg-white px-6 py-4 rounded-xl border border-blue-100 shadow-sm w-full relative overflow-hidden">
-                
-                {/* Nhãn dán hàng dễ vỡ trên bill in */}
-                {phieuIn.is_fragile === 1 && (
-                  <div className="absolute top-0 right-0 bg-orange-500 text-white text-[10px] font-black px-3 py-1 rounded-bl-xl uppercase tracking-wider">
-                    Dễ vỡ
-                  </div>
-                )}
+            <p className="mb-3 text-sm font-semibold text-slate-500">{phieuIn.length} phiếu sẽ được in</p>
+            <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
+              {phieuIn.map((phieu) => (
+                <div key={phieu.id} className="border-2 border-dashed border-blue-200 bg-blue-50/30 p-6 rounded-2xl flex flex-col items-center justify-center text-center">
+                  <h1 className="text-3xl font-black tracking-tight text-slate-800 mb-2">SmartLogistics</h1>
+                  <div className="bg-white px-6 py-4 rounded-xl border border-blue-100 shadow-sm w-full relative overflow-hidden">
 
-                <div className="flex justify-center mb-2 mt-4 scale-90">
-                  <Barcode value={phieuIn.tracking_code} format="CODE128" width={2.5} height={60} displayValue={true} />
-                </div>
-                <div className="grid grid-cols-2 text-left gap-4 text-sm mt-4 pt-4 border-t border-slate-100">
-                  <div>
-                    <p className="text-slate-500 font-bold text-xs mb-1">NGƯỜI GỬI:</p>
-                    <p className="font-bold text-slate-800">{shopName}</p>
+                    {/* Nhãn dán hàng dễ vỡ trên bill in */}
+                    {Number(phieu.is_fragile) === 1 && (
+                      <div className="absolute top-0 right-0 bg-orange-500 text-white text-[10px] font-black px-3 py-1 rounded-bl-xl uppercase tracking-wider">
+                        Dễ vỡ
+                      </div>
+                    )}
+
+                    <div className="barcode-fit flex justify-center mb-2 mt-4">
+                      <Barcode value={String(phieu.tracking_code || '')} format="CODE128" width={2} height={60} displayValue={true} />
+                    </div>
+                    <div className="grid grid-cols-2 text-left gap-4 text-sm mt-4 pt-4 border-t border-slate-100">
+                      <div>
+                        <p className="text-slate-500 font-bold text-xs mb-1">NGƯỜI GỬI:</p>
+                        <p className="font-bold text-slate-800">{shopName}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 font-bold text-xs mb-1">NGƯỜI NHẬN:</p>
+                        <p className="font-bold text-slate-800">{phieu.receiver_name}</p>
+                        <p className="text-slate-600">{phieu.receiver_phone}</p>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-slate-500 font-bold text-xs mb-1">NGƯỜI NHẬN:</p>
-                    <p className="font-bold text-slate-800">{phieuIn.receiver_name}</p>
-                    <p className="text-slate-600">{phieuIn.receiver_phone}</p>
-                  </div>
                 </div>
-              </div>
+              ))}
             </div>
 
             <button onClick={xacNhanInPhieu} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-200 transition-all flex items-center justify-center gap-2 mt-6">
@@ -2441,8 +2446,8 @@ export default function QuanLyDonHang() {
             </div>
           </div>
 
-          <div className="flex justify-center mb-6 py-4">
-            <Barcode value={labelOrder.tracking_code} format="CODE128" width={3} height={80} displayValue={true} fontSize={20} />
+          <div className="barcode-fit flex justify-center mb-6 py-4">
+            <Barcode value={String(labelOrder.tracking_code || '')} format="CODE128" width={2} height={80} displayValue={true} fontSize={20} />
           </div>
 
           {/* Chữ HÀNG DỄ VỠ in to trên máy in nhiệt */}

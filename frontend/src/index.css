@@ -354,6 +354,12 @@ button, a, input, select, textarea {
 	margin: 0;
 }
 
+/* Mã vạch tự co vừa khung (xem trước và bản in) để không bị cắt. */
+.barcode-fit svg {
+	max-width: 100%;
+	height: auto;
+}
+
 @media print {
 	.thermal-print-root {
 		position: absolute !important;
