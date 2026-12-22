@@ -764,8 +764,8 @@ export default function TraCuuHanhTrinh() {
               <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Kiện Hàng / Tháng</p>
             </div>
             <div className="space-y-1">
-              <p className="text-4xl sm:text-5xl font-black text-emerald-400 tracking-tight">63</p>
-              <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Tỉnh Thành Kết Nối</p>
+              <p className="text-4xl sm:text-5xl font-black text-emerald-400 tracking-tight">6</p>
+              <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Phường Gò Vấp Phục Vụ</p>
             </div>
             <div className="space-y-1">
               <p className="text-4xl sm:text-5xl font-black text-amber-400 tracking-tight">24/7</p>
