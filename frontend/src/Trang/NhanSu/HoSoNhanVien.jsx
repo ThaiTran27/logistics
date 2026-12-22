@@ -14,7 +14,6 @@ import {
   Briefcase,
   CalendarCheck,
   Wallet,
-  Save,
   X,
   PlusCircle,
   Pencil,
@@ -24,7 +23,6 @@ import {
 import * as XLSX from 'xlsx';
 import { nhapLieu, thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
-const formatVnd = (value) => BigInt(String(value ?? '0')).toLocaleString('vi-VN');
 
 // Tên gọi dễ hiểu của từng khoản trên phiếu lương, theo thứ tự hiển thị.
 const NHAN_KHOAN_LUONG = {
@@ -292,6 +290,7 @@ export default function HoSoNhanVien() {
       const response = await fetch(`${API_URL}/api/hr/payroll/period/${thangXem}/lock`, { method: 'POST' });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể chốt kỳ lương.');
+      setChiTietLuong(null);
       await taiBangLuong();
       thongBao(data.message);
     } catch (error) {
@@ -322,6 +321,7 @@ export default function HoSoNhanVien() {
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không lưu được khoản khấu trừ.');
+      await taiBangLuong();
       thongBao(data.message);
     } catch (error) {
       thongBao(error.message || 'Lỗi kết nối máy chủ.');
@@ -1065,7 +1065,7 @@ export default function HoSoNhanVien() {
           <section className="overflow-hidden border border-rose-100 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rose-100 p-5">
               <div><h2 className="font-black text-slate-800">Lịch sử chấm công</h2><p className="mt-1 text-sm text-slate-500">Dữ liệu vào ca và tan ca theo tháng đã chọn.</p></div>
-              <input type="month" value={thangXem} onChange={(event) => setThangXem(event.target.value)} className="border border-slate-200 bg-white p-2 font-bold text-slate-700" />
+              <input type="month" value={thangXem} onChange={(event) => { setThangXem(event.target.value); setChiTietLuong(null); }} className="border border-slate-200 bg-white p-2 font-bold text-slate-700" />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1000px] text-left">
@@ -1095,8 +1095,8 @@ export default function HoSoNhanVien() {
         {tabHienTai === 'bang-luong' && (
           <section className="overflow-hidden border border-rose-100 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rose-100 p-5">
-              <div><h2 className="font-black text-slate-800">Bảng lương tháng</h2><p className="mt-1 text-sm text-slate-500">Lương theo ngày công + sự kiện + thưởng − khấu trừ. Quy tắc và khoản thưởng được lưu cùng snapshot khi chốt.</p><p className={`mt-2 text-xs font-black uppercase ${periodInfo.status === 'locked' ? 'text-emerald-700' : 'text-amber-700'}`}>{periodInfo.status === 'locked' ? `ĐÃ CHỐT${periodInfo.locked_at ? ` · ${new Date(periodInfo.locked_at).toLocaleString('vi-VN')}` : ''}` : 'ĐANG MỞ · CÒN CÓ THỂ ĐIỀU CHỈNH'}</p></div>
-              <div className="flex flex-wrap items-center gap-3"><label className="text-xs font-bold text-slate-500">Tháng xem<input type="month" value={thangXem} onChange={(event) => setThangXem(event.target.value)} className="ml-2 border border-slate-200 bg-white p-2 font-bold text-slate-700" /></label>{periodInfo.status === 'open' && <label className="text-xs font-bold text-slate-500">Ngày hiệu lực khi lưu<input type="date" value={ngayHieuLucLuong} onChange={(event) => setNgayHieuLucLuong(event.target.value)} className="ml-2 border border-slate-200 bg-white p-2 font-bold text-slate-700" /></label>}<button type="button" onClick={xuatBangLuong} className="rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white">Xuất Excel</button>{periodInfo.status === 'open' && <button type="button" disabled={lockingPeriod} onClick={chotKyLuong} className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white disabled:opacity-50">{lockingPeriod ? 'Đang chốt…' : 'Chốt kỳ lương'}</button>}</div>
+              <div><h2 className="font-black text-slate-800">Bảng lương tháng</h2><p className="mt-1 text-sm text-slate-500">Mỗi người một dòng: thu nhập, khấu trừ và số thực nhận. Bấm nút bên phải để xem từng khoản hoặc chỉnh mức lương.</p><p className={`mt-2 text-xs font-black uppercase ${periodInfo.status === 'locked' ? 'text-emerald-700' : 'text-amber-700'}`}>{periodInfo.status === 'locked' ? `ĐÃ CHỐT${periodInfo.locked_at ? ` · ${new Date(periodInfo.locked_at).toLocaleString('vi-VN')}` : ''}` : 'ĐANG MỞ · CÒN CÓ THỂ ĐIỀU CHỈNH'}</p></div>
+              <div className="flex flex-wrap items-center gap-3"><label className="text-xs font-bold text-slate-500">Tháng xem<input type="month" value={thangXem} onChange={(event) => { setThangXem(event.target.value); setChiTietLuong(null); }} className="ml-2 border border-slate-200 bg-white p-2 font-bold text-slate-700" /></label>{periodInfo.status === 'open' && <label className="text-xs font-bold text-slate-500">Ngày hiệu lực khi lưu<input type="date" value={ngayHieuLucLuong} onChange={(event) => setNgayHieuLucLuong(event.target.value)} className="ml-2 border border-slate-200 bg-white p-2 font-bold text-slate-700" /></label>}<button type="button" onClick={xuatBangLuong} className="rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white">Xuất Excel</button>{periodInfo.status === 'open' && <button type="button" disabled={lockingPeriod} onClick={chotKyLuong} className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white disabled:opacity-50">{lockingPeriod ? 'Đang chốt…' : 'Chốt kỳ lương'}</button>}</div>
             </div>
             <aside className="border-b border-sky-100 bg-sky-50 p-5 text-sm text-sky-950">
               <h3 className="font-black">Cách tính lương</h3>
@@ -1138,32 +1138,25 @@ export default function HoSoNhanVien() {
               <p className="text-xs font-semibold text-slate-500 sm:col-span-2 xl:col-span-5">Đang hiển thị {bangLuongDaLoc.length} / {bangLuong.length} nhân viên</p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1400px] text-left">
-                <thead className="bg-[#FFF5F6] text-xs uppercase text-rose-500"><tr><th className="p-4">Nhân viên</th><th className="p-4">Chức vụ</th><th className="p-4">Đơn thành công</th><th className="p-4">Lương tháng</th><th className="p-4">Tăng thâm niên %/năm</th><th className="p-4">Hoa hồng %</th><th className="p-4">Phụ cấp</th><th className="p-4">Thưởng / đơn</th><th className="p-4">Thưởng quy tắc</th><th className="p-4">Thưởng thêm</th><th className="p-4">Khấu trừ</th><th className="p-4">Tổng dự kiến</th><th className="p-4">Lưu</th></tr></thead>
+              <table className="w-full min-w-[760px] text-left">
+                <thead className="bg-[#FFF5F6] text-xs uppercase text-rose-500"><tr><th className="p-4">Nhân viên</th><th className="p-4 text-right">Thu nhập</th><th className="p-4 text-right">Khấu trừ</th><th className="p-4 text-right">Thực nhận</th><th className="p-4 text-center">Xem / chỉnh</th></tr></thead>
                 <tbody className="divide-y divide-rose-50">
                   {bangLuongDaLoc.length ? bangLuongDaLoc.map((person) => {
-                    const draft = luongChinhSua[person.id] || {};
-                    const estimatedSalary = tinhLuongDuKien(person);
-                    const tenureBonus = Number(person.tenure_bonus_amount || 0);
-                    const dangSua = Object.keys(draft).length > 0;
+                    const daChot = periodInfo.status === 'locked';
+                    const khauTruNguoi = Number((daChot ? person.deduction_amount : person.deductions) || 0);
                     return (
-                      <tr key={person.id}>
-                        <td className="p-4"><p className="font-bold">{person.full_name}</p><p className="text-xs text-slate-500">{person.email}</p></td>
-                        <td className="p-4">{dichTenChucVu(person.role)}</td>
-                        <td className="p-4">{person.completed_deliveries}</td>
-                        <td className="p-4"><input type="number" min="0" step="1000" disabled={periodInfo.status === 'locked'} aria-label={`Lương tháng ${person.full_name}`} value={draft.monthly_salary ?? person.monthly_salary} onChange={(event) => capNhatLuongNhap(person.id, 'monthly_salary', event.target.value)} className="w-36 border border-slate-200 p-2 disabled:bg-slate-100" /></td>
-                        <td className="p-4"><div className="flex flex-col gap-1"><input type="number" min="0" max="100" step="0.1" disabled={periodInfo.status === 'locked'} aria-label={`Tăng lương thâm niên mỗi năm ${person.full_name}`} value={draft.tenure_raise_percent ?? person.tenure_raise_percent ?? 0} onChange={(event) => capNhatLuongNhap(person.id, 'tenure_raise_percent', event.target.value)} className="w-28 border border-slate-200 p-2 disabled:bg-slate-100" /><span className="text-xs text-slate-500">{person.tenure_years || 0} năm · +{tenureBonus.toLocaleString('vi-VN')} đ</span></div></td>
-                        <td className="p-4"><div className="flex flex-col gap-1"><input type="number" min="0" max="100" step="0.1" disabled={periodInfo.status === 'locked'} aria-label={`Hoa hồng theo đơn ${person.full_name}`} value={draft.commission_rate ?? person.commission_rate ?? 0} onChange={(event) => capNhatLuongNhap(person.id, 'commission_rate', event.target.value)} className="w-24 border border-slate-200 p-2 disabled:bg-slate-100" /><span className="text-xs text-slate-500">+{Number(person.commission_amount || 0).toLocaleString('vi-VN')} đ</span></div></td>
-                        <td className="p-4"><input type="number" min="0" step="1000" disabled={periodInfo.status === 'locked'} aria-label={`Phụ cấp ${person.full_name}`} value={draft.allowance ?? person.allowance} onChange={(event) => capNhatLuongNhap(person.id, 'allowance', event.target.value)} className="w-32 border border-slate-200 p-2 disabled:bg-slate-100" /></td>
-                        <td className="p-4"><input type="number" min="0" step="1000" disabled={periodInfo.status === 'locked'} aria-label={`Thưởng trên đơn ${person.full_name}`} value={draft.bonus_per_delivery ?? person.bonus_per_delivery ?? 0} onChange={(event) => capNhatLuongNhap(person.id, 'bonus_per_delivery', event.target.value)} className="w-32 border border-slate-200 p-2 disabled:bg-slate-100" /></td>
-                        <td className="p-4">{Number(person.event_rule_earnings || 0).toLocaleString('vi-VN')} đ</td>
-                        <td className="p-4">{Number(person.manual_bonus || 0).toLocaleString('vi-VN')} đ<button type="button" onClick={() => ghiDieuChinhLuong(person, 'bonus')} className="ml-2 rounded bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">+</button></td>
-                        <td className="p-4">{periodInfo.status === 'locked' ? formatVnd(person.deduction_amount || person.deductions) : Number(person.deductions || 0).toLocaleString('vi-VN')} đ<button type="button" onClick={() => ghiDieuChinhLuong(person, 'deduction')} className="ml-2 rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">−</button>{periodInfo.status === 'open' && ['pickup_driver', 'delivery_driver'].includes(person.role) && <div className="mt-2 flex flex-col gap-1"><button type="button" onClick={() => themKhauTru(person, 'advance')} className="rounded bg-amber-50 px-2 py-1 text-left text-[10px] font-bold text-amber-700">+ Tạm ứng</button></div>}</td>
-                        <td className="p-4 font-black text-emerald-700">{periodInfo.status === 'locked' ? formatVnd(estimatedSalary) : estimatedSalary.toLocaleString('vi-VN')} đ{periodInfo.status === 'open' && Number(person.performance_bonus_amount || 0) > 0 && <span className="mt-1 block text-xs font-semibold text-slate-500">Gồm thưởng hiệu suất {Number(person.performance_bonus_amount).toLocaleString('vi-VN')} đ</span>}{periodInfo.status === 'open' && dangSua && <span className="mt-1 block text-xs font-semibold text-amber-700">Bấm Lưu để tính lại</span>}</td>
-                        <td className="p-4"><button type="button" onClick={() => moChiTietLuong(person)} className="mb-1 block w-full rounded bg-sky-50 px-2 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100">Chi tiết</button>{periodInfo.status === 'locked' ? <div className="flex flex-col gap-1"><button type="button" onClick={() => taiPhieuLuong(person, 'pdf')} className="rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">PDF</button><button type="button" onClick={() => taiPhieuLuong(person, 'excel')} className="rounded bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">Excel chi tiết</button></div> : <button onClick={() => luuLuong(person)} title="Lưu mức lương" className="bg-emerald-50 p-2.5 text-emerald-700 hover:bg-emerald-100"><Save size={17} /></button>}</td>
+                      <tr key={person.id} className="hover:bg-slate-50">
+                        <td className="p-4"><p className="font-bold text-slate-800">{person.full_name}</p><p className="text-xs text-slate-500">{dichTenChucVu(person.role)} · {person.completed_deliveries || 0} đơn thành công</p></td>
+                        <td className="p-4 text-right font-bold text-sky-700">{Number(person.gross_amount || 0).toLocaleString('vi-VN')} đ</td>
+                        <td className="p-4 text-right font-bold text-rose-700">{khauTruNguoi > 0 ? '− ' : ''}{khauTruNguoi.toLocaleString('vi-VN')} đ</td>
+                        <td className="p-4 text-right text-lg font-black text-emerald-700">{tinhLuongDuKien(person).toLocaleString('vi-VN')} đ</td>
+                        <td className="p-4 text-center">
+                          <button type="button" onClick={() => moChiTietLuong(person)} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-bold text-white hover:bg-sky-700">{daChot ? 'Xem phiếu' : 'Xem & chỉnh'}</button>
+                          {daChot && <div className="mt-2 flex justify-center gap-2"><button type="button" onClick={() => taiPhieuLuong(person, 'pdf')} className="rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">PDF</button><button type="button" onClick={() => taiPhieuLuong(person, 'excel')} className="rounded bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">Excel</button></div>}
+                        </td>
                       </tr>
                     );
-                  }) : <tr><td colSpan="13" className="p-12 text-center text-slate-400">{bangLuong.length ? 'Không có nhân viên phù hợp với bộ lọc.' : 'Chưa có nhân sự để hiển thị.'}</td></tr>}
+                  }) : <tr><td colSpan="5" className="p-12 text-center text-slate-400">{bangLuong.length ? 'Không có nhân viên phù hợp với bộ lọc.' : 'Chưa có nhân sự để hiển thị.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -1279,7 +1272,14 @@ export default function HoSoNhanVien() {
 
       {chiTietLuong && (() => {
         const kyDangMo = periodInfo.status !== 'locked';
-        const khoan = gomKhoanLuong(chiTietLuong.lines);
+        const nguoi = bangLuong.find((item) => item.id === chiTietLuong.person.id) || chiTietLuong.person;
+        const draftNguoi = luongChinhSua[nguoi.id] || {};
+        const khoan = gomKhoanLuong(kyDangMo ? (nguoi.lines || chiTietLuong.lines) : chiTietLuong.lines);
+        const oNhap = (truong, nhan, buoc, giaTriGoc) => (
+          <label className="text-xs font-bold text-slate-600">{nhan}
+            <input type="number" min="0" step={buoc} value={draftNguoi[truong] ?? giaTriGoc ?? 0} onChange={(event) => capNhatLuongNhap(nguoi.id, truong, event.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-2 text-sm font-semibold text-slate-800" />
+          </label>
+        );
         const thuNhap = khoan.filter((item) => !item.khauTru);
         const khauTru = khoan.filter((item) => item.khauTru);
         const tong = (danhSach) => danhSach.reduce((sum, item) => sum + item.tien, 0n);
@@ -1288,7 +1288,7 @@ export default function HoSoNhanVien() {
         const dong = (item) => (
           <tr key={item.key} className="border-t border-slate-100">
             <td className="py-2 pr-3 font-bold text-slate-800">{item.nhan}</td>
-            <td className="py-2 pr-3 text-xs text-slate-500">{ghiChuKhoanLuong(item, chiTietLuong.person, kyDangMo)}</td>
+            <td className="py-2 pr-3 text-xs text-slate-500">{ghiChuKhoanLuong(item, nguoi, kyDangMo)}</td>
             <td className="py-2 text-right font-bold">{item.khauTru ? '− ' : ''}{item.tien.toLocaleString('vi-VN')} đ</td>
           </tr>
         );
@@ -1297,8 +1297,8 @@ export default function HoSoNhanVien() {
             <section role="dialog" aria-modal="true" aria-label="Chi tiết lương" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
               <header className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-xl font-black text-slate-800">{chiTietLuong.person.full_name}</h3>
-                  <p className="text-sm text-slate-500">{dichTenChucVu(chiTietLuong.person.role)} · Lương tháng {thangXem} · {kyDangMo ? 'Số tạm tính (kỳ còn mở)' : 'Số đã chốt'}</p>
+                  <h3 className="text-xl font-black text-slate-800">{nguoi.full_name}</h3>
+                  <p className="text-sm text-slate-500">{dichTenChucVu(nguoi.role)} · Lương tháng {thangXem} · {kyDangMo ? 'Số tạm tính (kỳ còn mở)' : 'Số đã chốt'}</p>
                 </div>
                 <button type="button" aria-label="Đóng" onClick={() => setChiTietLuong(null)} className="rounded-full bg-slate-100 px-3 py-1 font-black text-slate-600">✕</button>
               </header>
@@ -1313,6 +1313,26 @@ export default function HoSoNhanVien() {
                   <table className="mt-1 w-full text-sm"><tbody>{khauTru.length ? khauTru.map(dong) : <tr><td className="py-2 text-slate-400">Không có khoản khấu trừ.</td></tr>}</tbody></table>
                   <p className="mt-2 flex justify-between border-t-2 border-rose-100 pt-2 font-black text-rose-800"><span>Tổng khấu trừ</span><span>{tongTru.toLocaleString('vi-VN')} đ</span></p>
                   <p className="mt-5 flex justify-between rounded-xl bg-emerald-50 p-4 text-lg font-black text-emerald-800"><span>THỰC NHẬN = Thu nhập − Khấu trừ</span><span>{(tongThu - tongTru).toLocaleString('vi-VN')} đ</span></p>
+                  {kyDangMo && (
+                    <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <h4 className="text-sm font-black text-slate-800">Chỉnh mức lương</h4>
+                      <p className="text-xs text-slate-500">Sửa xong bấm "Lưu mức lương" để tính lại.</p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {oNhap('monthly_salary', 'Lương tháng (đ)', 1000, nguoi.monthly_salary)}
+                        {oNhap('allowance', 'Phụ cấp (đ)', 1000, nguoi.allowance)}
+                        {oNhap('bonus_per_delivery', 'Thưởng mỗi đơn (đ)', 1000, nguoi.bonus_per_delivery)}
+                        {oNhap('tenure_raise_percent', 'Tăng lương mỗi năm làm việc (%)', 0.1, nguoi.tenure_raise_percent)}
+                        {oNhap('commission_rate', 'Hoa hồng theo giá trị đơn (%)', 0.1, nguoi.commission_rate)}
+                      </div>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => luuLuong(nguoi)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white">Lưu mức lương</button>
+                        <button type="button" onClick={() => ghiDieuChinhLuong(nguoi, 'bonus')} className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">+ Thưởng thêm</button>
+                        <button type="button" onClick={() => ghiDieuChinhLuong(nguoi, 'deduction')} className="rounded-lg bg-red-50 px-3 py-2 text-sm font-bold text-red-700">− Trừ lương</button>
+                        {['pickup_driver', 'delivery_driver'].includes(nguoi.role) && <button type="button" onClick={() => themKhauTru(nguoi, 'advance')} className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-700">+ Tạm ứng</button>}
+                      </div>
+                      {Object.keys(draftNguoi).length > 0 && <p className="mt-2 text-xs font-bold text-amber-700">Bạn đã sửa số liệu, bấm Lưu để bảng bên trên cập nhật.</p>}
+                    </div>
+                  )}
                 </>
               )}
             </section>
