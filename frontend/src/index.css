@@ -360,6 +360,13 @@ button, a, input, select, textarea {
 	height: auto;
 }
 
+/* Tem in: mã vạch rộng hết khung tem (vạch to nhất có thể) để điện thoại dễ quét. */
+@media print {
+	.thermal-label .barcode-fit svg {
+		width: 100%;
+	}
+}
+
 @media print {
 	.thermal-print-root {
 		position: absolute !important;

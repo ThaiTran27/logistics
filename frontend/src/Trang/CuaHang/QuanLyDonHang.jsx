@@ -2386,7 +2386,7 @@ export default function QuanLyDonHang() {
           ================================================================= */}
       {phieuIn && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[50] flex items-center justify-center p-4 print:hidden">
-          <div className="bg-white rounded-[28px] shadow-2xl max-w-lg w-full p-8 relative animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-[28px] shadow-2xl max-w-2xl w-full p-8 relative animate-in zoom-in-95 duration-200">
             <button onClick={() => setPhieuIn(null)} className="absolute top-6 right-6 text-slate-400 hover:text-slate-600 bg-slate-50 p-2 rounded-full transition-colors"><X size={20} /></button>
             
             <h3 className="text-2xl font-black text-slate-800 mb-6 flex items-center gap-2"><Printer className="text-blue-500"/> Xem trước bản in</h3>
@@ -2406,7 +2406,7 @@ export default function QuanLyDonHang() {
                     )}
 
                     <div className="barcode-fit flex justify-center mb-2 mt-4">
-                      <Barcode value={String(phieu.tracking_code || '')} format="CODE128" width={2} height={60} displayValue={true} />
+                      <Barcode value={String(phieu.tracking_code || '')} format="CODE128" width={3} height={70} displayValue={true} />
                     </div>
                     <div className="grid grid-cols-2 text-left gap-4 text-sm mt-4 pt-4 border-t border-slate-100">
                       <div>
@@ -2447,7 +2447,7 @@ export default function QuanLyDonHang() {
           </div>
 
           <div className="barcode-fit flex justify-center mb-6 py-4">
-            <Barcode value={String(labelOrder.tracking_code || '')} format="CODE128" width={2} height={80} displayValue={true} fontSize={20} />
+            <Barcode value={String(labelOrder.tracking_code || '')} format="CODE128" width={2} height={80} margin={0} displayValue={true} fontSize={20} />
           </div>
 
           {/* Chữ HÀNG DỄ VỠ in to trên máy in nhiệt */}

@@ -778,9 +778,17 @@ export default function QuetMaVach() {
         },
         aspectRatio: 1.777778,
         formatsToSupport: supportedBarcodeFormats,
-        useBarCodeDetectorIfSupported: false,
+        // Dùng bộ đọc mã vạch có sẵn của trình duyệt nếu có (đọc vạch nhỏ tốt hơn); không có thì tự dùng bộ đọc dự phòng.
+        useBarCodeDetectorIfSupported: true,
         disableFlip: false,
-        rememberLastUsedCamera: false
+        rememberLastUsedCamera: false,
+        // Camera sau, độ phân giải cao, tự nét liên tục: mã vạch trên tem nhỏ nên cần ảnh rõ.
+        videoConstraints: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          advanced: [{ focusMode: 'continuous' }]
+        }
       });
 
       try {
