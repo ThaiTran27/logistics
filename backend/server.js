@@ -47,6 +47,7 @@ const {
 const { calculateShippingPrice, selectEffectiveRate, snapshotRate } = require('./services/shippingPricing');
 const { closePayrollPeriod, estimatePayroll, payrollError, validMonth } = require('./services/payroll');
 const { kyQuyDangBat } = require('./services/kyQuy');
+const { luongTheoChamCong } = require('./services/chamCong');
 const { insertOrderItems, normalizeOrderItems, applyDeliveryItemScans } = require('./services/orderItems');
 const { reverseGeocodeGovap } = require('./services/reverseGeocode');
 const { timDiaChi } = require('./services/timDiaChi');
@@ -8658,11 +8659,15 @@ app.get('/api/driver/payroll/estimate', async (req, res) => {
       earnings.push({ event_type: eventType, order_id: event.order_id, amount: amount.toString() });
     }
     const attended = attendanceRows.length > 0;
-    const dailyBase = salary && attended
+    // Chấm công tắt: mọi ngày đều có lương, chia theo số ngày của tháng; bật thì chỉ ngày có chấm công mới có.
+    const theoChamCong = luongTheoChamCong();
+    const daysInDateMonth = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate();
+    const payDivisor = BigInt(theoChamCong ? expectedWorkdays : daysInDateMonth);
+    const dailyBase = salary && (attended || !theoChamCong)
       ? (addMoney(
         parseMoney(salary.monthly_salary || 0),
         parseMoney(salary.allowance || 0)
-      ) + BigInt(expectedWorkdays) / 2n) / BigInt(expectedWorkdays)
+      ) + payDivisor / 2n) / payDivisor
       : 0n;
     const dailyEstimate = addMoney(dailyBase, eventTotal);
     res.json({

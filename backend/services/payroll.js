@@ -14,6 +14,7 @@ const {
 } = require('./payRuleCalculator');
 const { findGovapWard } = require('../utils/govapArea');
 const { kyQuyDangBat } = require('./kyQuy');
+const { luongTheoChamCong } = require('./chamCong');
 
 const DRIVER_ROLES = new Set(['pickup_driver', 'delivery_driver']);
 const EVENT_TYPES = new Map([
@@ -119,7 +120,8 @@ function buildPayrollSnapshot({
   incidents = [],
   month,
   expectedWorkdays = 26,
-  holidayDates = new Set()
+  holidayDates = new Set(),
+  useAttendance = true
 }) {
   const { start, end } = rangeForMonth(month);
   const activeSalary = (date) => salaryForDate(salaryHistory, date)
@@ -131,7 +133,12 @@ function buildPayrollSnapshot({
 
   // (1) Lương cơ bản = Lương tháng x Số ngày công / 26
   // (2) Phụ cấp      = Phụ cấp tháng x Số ngày công / 26
-  for (const date of uniqueAttendanceDates) {
+  // Không dùng chấm công: mỗi ngày trong tháng đều tính, nên lương không đổi thì bằng đúng lương tháng.
+  const daysInMonth = Number(end.slice(8, 10));
+  const paidDates = useAttendance
+    ? uniqueAttendanceDates
+    : Array.from({ length: daysInMonth }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`);
+  for (const date of paidDates) {
     const salary = activeSalary(date);
     if (!salary) continue;
     const salaryAmount = parseMoney(salary.monthly_salary || 0);
@@ -139,13 +146,15 @@ function buildPayrollSnapshot({
     salaryDayTotals.set('salary', (salaryDayTotals.get('salary') || 0n) + salaryAmount);
     salaryDayTotals.set('allowance', (salaryDayTotals.get('allowance') || 0n) + allowanceAmount);
   }
-  const expectedDays = BigInt(Number(expectedWorkdays));
+  const expectedDays = BigInt(useAttendance ? Number(expectedWorkdays) : daysInMonth);
   const baseSalary = roundRatio(salaryDayTotals.get('salary') || 0n, expectedDays);
   const baseAllowance = roundRatio(salaryDayTotals.get('allowance') || 0n, expectedDays);
-  addLine(lines, 'base_salary', 'Lương cơ bản theo ngày công', baseSalary, {
-    detail: { attendance_days: uniqueAttendanceDates.length, expected_workdays: Number(expectedWorkdays) }
+  addLine(lines, 'base_salary', useAttendance ? 'Lương cơ bản theo ngày công' : 'Lương cơ bản (đủ tháng)', baseSalary, {
+    detail: useAttendance
+      ? { attendance_days: uniqueAttendanceDates.length, expected_workdays: Number(expectedWorkdays) }
+      : { days_in_month: daysInMonth }
   });
-  if (baseAllowance > 0n) addLine(lines, 'allowance', 'Phụ cấp theo ngày công', baseAllowance);
+  if (baseAllowance > 0n) addLine(lines, 'allowance', useAttendance ? 'Phụ cấp theo ngày công' : 'Phụ cấp (đủ tháng)', baseAllowance);
 
   // (3) Thâm niên = Lương cơ bản x % tăng mỗi năm x Số năm làm việc
   const tenureSalary = activeSalary(end) || fallbackSalary;
@@ -213,7 +222,7 @@ function buildPayrollSnapshot({
     if (bonusRule.metric_type === 'delivery_success_rate') metricValue = successRate;
     if (bonusRule.metric_type === 'delivery_count') metricValue = deliveryCount;
     if (bonusRule.metric_type === 'on_time_rate') metricValue = onTimeRate;
-    if (bonusRule.metric_type === 'attendance_rate') metricValue = attendanceRate;
+    if (bonusRule.metric_type === 'attendance_rate' && useAttendance) metricValue = attendanceRate;
     if (metricValue === null || metricValue === undefined
       || Number(metricValue) < Number(bonusRule.minimum_value)) continue;
     addLine(lines, 'performance_bonus', bonusRule.description, bonusRule.reward_amount, {
@@ -310,7 +319,8 @@ function buildPayrollSnapshot({
       on_time_delivery_count: onTimeCount,
       on_time_delivery_counted: onTimeEvents.length,
       on_time_rate: onTimeRate,
-      attendance_rate: attendanceRate
+      attendance_rate: attendanceRate,
+      salary_basis: useAttendance ? 'attendance' : 'full_month'
     }
   };
 }
@@ -458,14 +468,15 @@ async function getPayrollData(conn, month, { forUpdate = false } = {}) {
       incidents: DRIVER_ROLES.has(employee.role) ? incidentsByUser.get(employeeId) || [] : [],
       month,
       expectedWorkdays,
-      holidayDates
+      holidayDates,
+      useAttendance: luongTheoChamCong()
     });
   });
   return { employees, snapshots, deductionsByUser };
 }
 
 // Gom các dòng của phiếu lương thành từng cột để bảng tính hiển thị.
-function summarizeSnapshot({ lines, snapshot, deduction_amount: deductionAmount, net_amount: netAmount }) {
+function summarizeSnapshot({ lines, snapshot, gross_amount: grossAmount, deduction_amount: deductionAmount, net_amount: netAmount }) {
   const total = (match) => lines
     .filter((line) => match(line.line_type))
     .reduce((sum, line) => addMoney(sum, line.amount), 0n)
@@ -483,8 +494,17 @@ function summarizeSnapshot({ lines, snapshot, deduction_amount: deductionAmount,
     event_rule_earnings: total((lineType) => lineType.startsWith('event_')),
     performance_bonus_amount: of('performance_bonus'),
     manual_bonus: of('manual_bonus'),
+    manual_deduction_amount: of('manual_deduction'),
+    incident_deduction_amount: of('incident_deduction'),
+    advance_repayment_amount: of('advance_repayment'),
+    security_deposit_amount: of('security_deposit'),
+    gross_amount: String(grossAmount),
     deductions: String(deductionAmount),
-    estimated_salary: String(netAmount)
+    estimated_salary: String(netAmount),
+    // Từng khoản của phiếu, để màn hình giải thích cho người xem hiểu số tiền từ đâu ra.
+    lines: lines
+      .filter((line) => line.affects_net)
+      .map((line) => ({ line_type: line.line_type, description: line.description, amount: line.amount }))
   };
 }
 

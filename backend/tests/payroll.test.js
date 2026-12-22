@@ -162,3 +162,45 @@ describe('bảng lương tạm tính', () => {
     expect(payroll.summarizeSnapshot(result).estimated_salary).toBe(result.net_amount);
   });
 });
+
+describe('lương cơ bản khi tắt chấm công', () => {
+  const nhanVien = { id: 7 };
+  const luong = { monthly_salary: '7800000', allowance: '520000' };
+
+  it('tính đủ lương và phụ cấp tháng dù không có ngày chấm công nào', () => {
+    const result = payroll.buildPayrollSnapshot({
+      employee: nhanVien, month: '2026-11', fallbackSalary: luong, useAttendance: false
+    });
+    const summary = payroll.summarizeSnapshot(result);
+    expect(summary.base_salary_amount).toBe('7800000');
+    expect(summary.allowance_amount).toBe('520000');
+    expect(summary.estimated_salary).toBe('8320000');
+    expect(result.snapshot.salary_basis).toBe('full_month');
+  });
+
+  it('chia theo số ngày hiệu lực khi đổi mức lương giữa tháng', () => {
+    const result = payroll.buildPayrollSnapshot({
+      employee: nhanVien, month: '2026-11', useAttendance: false,
+      salaryHistory: [
+        { effective_from: '2026-11-01', effective_to: '2026-11-15', monthly_salary: '3000000', allowance: '0' },
+        { effective_from: '2026-11-16', effective_to: null, monthly_salary: '6000000', allowance: '0' }
+      ]
+    });
+    // 15 ngày x 3.000.000 + 15 ngày x 6.000.000, chia 30 ngày
+    expect(payroll.summarizeSnapshot(result).base_salary_amount).toBe('4500000');
+  });
+
+  it('không thưởng chuyên cần khi tắt chấm công, nhưng vẫn trừ khoản phạt và liệt kê từng khoản', () => {
+    const result = payroll.buildPayrollSnapshot({
+      employee: nhanVien, month: '2026-11', fallbackSalary: luong, useAttendance: false,
+      bonusRules: [{ id: 1, metric_type: 'attendance_rate', minimum_value: 0, reward_amount: '100000', description: 'Chuyên cần' }],
+      adjustments: [{ id: 2, adjustment_type: 'deduction', amount: '50000', reason: 'Phạt đi trễ' }]
+    });
+    const summary = payroll.summarizeSnapshot(result);
+    expect(summary.performance_bonus_amount).toBe('0');
+    expect(summary.manual_deduction_amount).toBe('50000');
+    expect(summary.gross_amount).toBe('8320000');
+    expect(summary.estimated_salary).toBe('8270000');
+    expect(summary.lines.map((line) => line.line_type)).toEqual(['base_salary', 'allowance', 'manual_deduction']);
+  });
+});
