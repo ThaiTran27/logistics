@@ -681,7 +681,7 @@ export default function HoSoNhanVien() {
             >
               <div className="flex items-center gap-3">
                 <Briefcase size={18} className={tabHienTai === 'website' ? 'text-rose-600' : 'text-slate-400'} />
-                <span>Yêu Cầu Tuyển Dụng</span>
+                <span>Ứng Tuyển & Tư Vấn</span>
               </div>
               {(hoSoUngTuyen.filter((item) => item.status === 'new').length + yeuCauTuVan.filter((item) => item.status === 'new').length) > 0 && (
                 <span className="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-2xs">
@@ -703,7 +703,7 @@ export default function HoSoNhanVien() {
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-black text-slate-800 tracking-tight">
-              {tabHienTai === 'nhan-vien' ? 'Hồ Sơ Nhân Sự' : tabHienTai === 'nghi-phep' ? 'Đơn Từ Xin Nghỉ Phép' : tabHienTai === 'cham-cong' ? 'Bảng Chấm Công' : tabHienTai === 'bang-luong' ? 'Bảng Lương Nhân Sự' : 'Yêu Cầu Từ Website'}
+              {tabHienTai === 'nhan-vien' ? 'Hồ Sơ Nhân Sự' : tabHienTai === 'nghi-phep' ? 'Đơn Từ Xin Nghỉ Phép' : tabHienTai === 'cham-cong' ? 'Bảng Chấm Công' : tabHienTai === 'bang-luong' ? 'Bảng Lương Nhân Sự' : 'Ứng Tuyển & Tư Vấn Từ Website'}
             </h1>
             <p className="text-slate-500 mt-2 font-medium">
               {tabHienTai === 'nhan-vien'
@@ -713,8 +713,8 @@ export default function HoSoNhanVien() {
                   : tabHienTai === 'cham-cong'
                     ? 'Theo dõi giờ vào ca và tan ca của nhân viên, bao gồm đội ngũ tài xế.'
                     : tabHienTai === 'bang-luong'
-                      ? 'Xem mức lương tháng, phụ cấp và số ngày chấm công của nhân viên.'
-                      : 'Theo dõi hồ sơ ứng tuyển và yêu cầu tư vấn các gói dịch vụ.'}
+                      ? 'Xem thu nhập, khấu trừ và số thực nhận của từng nhân viên trong tháng.'
+                      : 'Người ngoài gửi từ website: (1) hồ sơ xin việc, (2) yêu cầu được tư vấn gói dịch vụ. Bạn liên hệ họ rồi đổi trạng thái để biết đã xử lý chưa.'}
             </p>
           </div>
 
@@ -1171,11 +1171,12 @@ export default function HoSoNhanVien() {
           <div className="space-y-8">
             <section className="overflow-hidden rounded-[24px] border border-rose-100 bg-white shadow-sm">
               <div className="border-b border-rose-100 bg-[#FFF5F6] p-5">
-                <h2 className="font-black text-slate-800">Hồ sơ ứng tuyển ({hoSoUngTuyen.length})</h2>
+                <h2 className="font-black text-slate-800">1. Hồ sơ xin việc ({hoSoUngTuyen.length})</h2>
+                <p className="mt-1 text-sm text-slate-500">Người muốn vào làm tại công ty điền ở trang Tuyển dụng. Xem hồ sơ, gọi hoặc gửi email cho họ, rồi chọn trạng thái bên phải.</p>
               </div>
               <div className="divide-y divide-rose-50">
                 {hoSoUngTuyen.length === 0 ? (
-                  <p className="p-8 text-center text-slate-400">Chưa có hồ sơ ứng tuyển.</p>
+                  <p className="p-8 text-center text-slate-400">Chưa có ai gửi hồ sơ xin việc.</p>
                 ) : hoSoUngTuyen.map((item) => (
                   <article key={`application-${item.id}`} className="flex flex-col gap-4 p-5 md:flex-row md:items-start md:justify-between">
                     <div>
@@ -1186,9 +1187,9 @@ export default function HoSoNhanVien() {
                       <p className="mt-2 text-xs text-slate-400">Nhận ngày {new Date(item.created_at).toLocaleString('vi-VN')}</p>
                     </div>
                     <select aria-label={`Trạng thái hồ sơ ${item.full_name}`} value={item.status} onChange={(event) => capNhatTrangThaiWebsite('ung-tuyen', item.id, event.target.value)} className="rounded-lg border border-slate-200 bg-white p-2 text-sm font-bold text-slate-700">
-                      <option value="new">Mới nhận</option>
+                      <option value="new">Mới nhận (chưa xem)</option>
                       <option value="reviewing">Đang xem xét</option>
-                      <option value="accepted">Đạt yêu cầu</option>
+                      <option value="accepted">Nhận vào làm</option>
                       <option value="rejected">Không phù hợp</option>
                     </select>
                   </article>
@@ -1198,11 +1199,12 @@ export default function HoSoNhanVien() {
 
             <section className="overflow-hidden rounded-[24px] border border-rose-100 bg-white shadow-sm">
               <div className="border-b border-rose-100 bg-[#FFF5F6] p-5">
-                <h2 className="font-black text-slate-800">Yêu cầu tư vấn gói ({yeuCauTuVan.length})</h2>
+                <h2 className="font-black text-slate-800">2. Khách muốn được tư vấn gói dịch vụ ({yeuCauTuVan.length})</h2>
+                <p className="mt-1 text-sm text-slate-500">Khách đang quan tâm một gói giao hàng và để lại số điện thoại. Đây không phải xin việc. Bạn gọi tư vấn rồi chọn "Đã liên hệ".</p>
               </div>
               <div className="divide-y divide-rose-50">
                 {yeuCauTuVan.length === 0 ? (
-                  <p className="p-8 text-center text-slate-400">Chưa có yêu cầu tư vấn.</p>
+                  <p className="p-8 text-center text-slate-400">Chưa có khách nào xin tư vấn.</p>
                 ) : yeuCauTuVan.map((item) => (
                   <article key={`request-${item.id}`} className="flex flex-col gap-4 p-5 md:flex-row md:items-start md:justify-between">
                     <div>
@@ -1212,9 +1214,9 @@ export default function HoSoNhanVien() {
                       <p className="mt-2 text-xs text-slate-400">Nhận ngày {new Date(item.created_at).toLocaleString('vi-VN')}</p>
                     </div>
                     <select aria-label={`Trạng thái yêu cầu ${item.full_name}`} value={item.status} onChange={(event) => capNhatTrangThaiWebsite('tu-van', item.id, event.target.value)} className="rounded-lg border border-slate-200 bg-white p-2 text-sm font-bold text-slate-700">
-                      <option value="new">Mới nhận</option>
-                      <option value="contacted">Đã liên hệ</option>
-                      <option value="closed">Đã đóng</option>
+                      <option value="new">Mới nhận (chưa gọi)</option>
+                      <option value="contacted">Đã liên hệ khách</option>
+                      <option value="closed">Xong, đóng yêu cầu</option>
                     </select>
                   </article>
                 ))}
