@@ -40,7 +40,6 @@ const plans = [
     badge: 'Doanh nghiệp / B2B',
     description: 'Dành cho chuỗi bán lẻ, nhà máy và sàn TMĐT quy mô lớn.',
     features: [
-      'Kết nối trực tiếp API ERP & Webhook tự động',
       'Đội xe tải và nhân viên kho dành riêng',
       'Kho bãi phân loại chuyên biệt tại Gò Vấp',
       'Đối soát công nợ linh hoạt theo chu kỳ',

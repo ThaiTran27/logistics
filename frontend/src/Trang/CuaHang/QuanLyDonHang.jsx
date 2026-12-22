@@ -1154,14 +1154,6 @@ export default function QuanLyDonHang() {
               </button>
 
               <button
-                onClick={() => setTabHienTai('integrations')}
-                className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-3 text-left text-xs font-bold transition-all duration-200 flex items-center gap-3 group lg:w-full lg:px-4 lg:py-3.5 ${tabHienTai === 'integrations' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-600 hover:bg-slate-100/80 hover:text-blue-600'}`}
-              >
-                <KeyRound size={18} className={tabHienTai === 'integrations' ? 'text-white' : 'text-slate-400 group-hover:text-blue-600 transition-colors'} />
-                <span className="flex-1">API & Webhook</span>
-              </button>
-
-              <button
                 onClick={() => setTabHienTai('thongbao')}
                 className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-3 text-left text-xs font-bold transition-all duration-200 flex items-center gap-3 group lg:w-full lg:px-4 lg:py-3.5 ${tabHienTai === 'thongbao' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-600 hover:bg-slate-100/80 hover:text-blue-600'}`}
               >
