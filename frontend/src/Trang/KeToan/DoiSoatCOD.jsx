@@ -1,6 +1,6 @@
 import { apiFetch as fetch, API_URL } from '../../utils/apiFetch.js';
 import { useState, useEffect } from 'react';
-import { Calculator, Wallet, Building2, Receipt, LogOut, Banknote, Search, ArrowRightLeft, History, Printer, X, ShieldCheck, AlertCircle, FileText } from 'lucide-react';
+import { Calculator, Wallet, Building2, Receipt, LogOut, Banknote, Search, ArrowRightLeft, History, Printer, X, AlertCircle, FileText } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { nhapLieu, thongBao, xacNhan } from '../../utils/hopThoai.jsx';
 
@@ -698,13 +698,6 @@ export default function DoiSoatCOD() {
               <span>Nộp Tiền Shipper</span>
             </button>
             <button
-              onClick={() => { setTabHienTai('ky-quy'); taiViKyQuyTaiXe(); }}
-              className={`shrink-0 whitespace-nowrap w-auto lg:w-full px-4 py-2.5 rounded-xl font-bold flex items-center gap-3 text-sm transition-all ${tabHienTai === 'ky-quy' ? 'bg-gradient-to-r from-teal-500/15 to-emerald-500/10 text-teal-800 border border-teal-200/80 shadow-xs' : 'text-slate-600 hover:bg-slate-50'}`}
-            >
-              <ShieldCheck size={18} className={tabHienTai === 'ky-quy' ? 'text-teal-600' : 'text-slate-400'} />
-              <span>Ký Quỹ Tài Xế</span>
-            </button>
-            <button
               onClick={() => { setTabHienTai('phu-phi'); taiYeuCauPhuPhi(); }}
               className={`shrink-0 whitespace-nowrap w-auto lg:w-full px-4 py-2.5 rounded-xl font-bold flex items-center gap-3 text-sm transition-all ${tabHienTai === 'phu-phi' ? 'bg-gradient-to-r from-teal-500/15 to-emerald-500/10 text-teal-800 border border-teal-200/80 shadow-xs' : 'text-slate-600 hover:bg-slate-50'}`}
             >
@@ -759,7 +752,7 @@ export default function DoiSoatCOD() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-black text-slate-800 tracking-tight">{tabHienTai === 'incidents' ? 'Xử lý sự cố và bồi thường' : tabHienTai === 'tai-xe' ? 'Xác nhận tiền COD từ Tài xế' : tabHienTai === 'ky-quy' ? 'Quản lý ký quỹ tài xế' : tabHienTai === 'phu-phi' ? 'Duyệt phụ phí tài xế' : tabHienTai === 'reports' ? 'Báo cáo tài chính và đối soát' : tabHienTai === 'pricing' ? 'Bảng giá vận chuyển & quy tắc lương' : tabHienTai === 'payroll' ? 'Chốt kỳ lương & phiếu lương chi tiết' : 'Thanh Toán Thu Hộ (COD)'}</h1>
-            <p className="text-slate-500 mt-2 font-medium">{tabHienTai === 'incidents' ? 'Đối chiếu giá khai, bên chịu trách nhiệm, bồi thường khách/Shop, khấu trừ ký quỹ và phạt lương.' : tabHienTai === 'tai-xe' ? 'Đối chiếu số tiền mặt tài xế nộp và xác nhận tiền mặt thực tế.' : tabHienTai === 'ky-quy' ? 'Ghi nhận tiền ký quỹ sau khi Kế toán đã xác minh nhận tiền thực tế.' : tabHienTai === 'phu-phi' ? 'Kiểm tra biên lai; khoản được duyệt sẽ cộng vào bảng lương tháng phát sinh.' : tabHienTai === 'reports' ? 'Lọc theo ngày, tuần hoặc tháng; tổng hợp đơn, COD, phiếu thu và phiếu chi.' : tabHienTai === 'pricing' ? 'Mỗi lần lưu sẽ tạo phiên bản mới có ngày hiệu lực và ghi nhật ký audit.' : tabHienTai === 'payroll' ? 'Xem trạng thái kỳ lương, chốt kỳ và mở phiếu lương đã chốt.' : 'Đối soát theo chu kỳ đã cấu hình; trừ cước, phí dịch vụ, bảo hiểm và phí giao thất bại đã được ghi nhận.'}</p>
+            <p className="text-slate-500 mt-2 font-medium">{tabHienTai === 'incidents' ? 'Đối chiếu giá khai, bên chịu trách nhiệm, bồi thường khách/Shop và khấu trừ lương tài xế.' : tabHienTai === 'tai-xe' ? 'Đối chiếu số tiền mặt tài xế nộp và xác nhận tiền mặt thực tế.' : tabHienTai === 'ky-quy' ? 'Ghi nhận tiền ký quỹ sau khi Kế toán đã xác minh nhận tiền thực tế.' : tabHienTai === 'phu-phi' ? 'Kiểm tra biên lai; khoản được duyệt sẽ cộng vào bảng lương tháng phát sinh.' : tabHienTai === 'reports' ? 'Lọc theo ngày, tuần hoặc tháng; tổng hợp đơn, COD, phiếu thu và phiếu chi.' : tabHienTai === 'pricing' ? 'Mỗi lần lưu sẽ tạo phiên bản mới có ngày hiệu lực và ghi nhật ký audit.' : tabHienTai === 'payroll' ? 'Xem trạng thái kỳ lương, chốt kỳ và mở phiếu lương đã chốt.' : 'Đối soát theo chu kỳ đã cấu hình; trừ cước, phí dịch vụ, bảo hiểm và phí giao thất bại đã được ghi nhận.'}</p>
           </div>
           <div className="flex items-center gap-4">
             {tabHienTai === 'payroll' ? (
@@ -842,7 +835,7 @@ export default function DoiSoatCOD() {
                       <select value={draft.fault_party || 'company'} onChange={(event) => updateDraft('fault_party', event.target.value)} className="rounded-lg border p-2"><option value="customer">Khách</option><option value="shop">Shop</option><option value="driver">Tài xế</option><option value="company">Công ty</option><option value="force_majeure">Bất khả kháng</option></select>
                       <input type="number" min="0" step="1" value={draft.customer_compensation_amount || '0'} onChange={(event) => updateDraft('customer_compensation_amount', event.target.value)} placeholder="Bồi thường khách (đ)" className="rounded-lg border p-2" />
                       <input type="number" min="0" step="1" value={draft.shop_compensation_amount || '0'} onChange={(event) => updateDraft('shop_compensation_amount', event.target.value)} placeholder="Bồi thường Shop (đ)" className="rounded-lg border p-2" />
-                      <input type="number" min="0" step="1" value={draft.driver_deduction_amount || '0'} onChange={(event) => updateDraft('driver_deduction_amount', event.target.value)} placeholder="Khấu trừ ký quỹ (đ)" className="rounded-lg border p-2" />
+                      <input type="number" min="0" step="1" value={draft.driver_deduction_amount || '0'} onChange={(event) => updateDraft('driver_deduction_amount', event.target.value)} placeholder="Khấu trừ vào lương (đ)" className="rounded-lg border p-2" />
                       <input type="number" min="0" step="1" value={draft.salary_penalty_amount || '0'} onChange={(event) => updateDraft('salary_penalty_amount', event.target.value)} placeholder="Phạt lương (đ)" className="rounded-lg border p-2" />
                       <input value={draft.review_note || ''} onChange={(event) => updateDraft('review_note', event.target.value)} placeholder="Ghi chú; tối thiểu 5 ký tự khi giải quyết" className="rounded-lg border p-2 xl:col-span-2" />
                       <button type="button" onClick={() => luuXuLySuCo(incident.id)} disabled={incidentBusyId === incident.id} className="rounded-lg bg-slate-900 px-4 py-2 font-bold text-white disabled:opacity-50">{incidentBusyId === incident.id ? 'Đang lưu...' : 'Lưu xử lý'}</button>

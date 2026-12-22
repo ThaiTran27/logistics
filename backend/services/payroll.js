@@ -13,6 +13,7 @@ const {
   selectPayRule
 } = require('./payRuleCalculator');
 const { findGovapWard } = require('../utils/govapArea');
+const { kyQuyDangBat } = require('./kyQuy');
 
 const DRIVER_ROLES = new Set(['pickup_driver', 'delivery_driver']);
 const EVENT_TYPES = new Map([
@@ -450,7 +451,10 @@ async function getPayrollData(conn, month, { forUpdate = false } = {}) {
       bonusRules: bonusRules.filter((rule) => DRIVER_ROLES.has(employee.role)
         || rule.metric_type === 'attendance_rate'),
       adjustments: adjustmentsByUser.get(employeeId) || [],
-      payrollDeductions: DRIVER_ROLES.has(employee.role) ? deductionsByUser.get(employeeId) || [] : [],
+      // Ký quỹ tắt thì bỏ qua khoản trích ký quỹ còn tồn; vẫn trừ tạm ứng bình thường.
+      payrollDeductions: DRIVER_ROLES.has(employee.role)
+        ? (deductionsByUser.get(employeeId) || []).filter((deduction) => kyQuyDangBat() || deduction.deduction_type !== 'security_deposit')
+        : [],
       incidents: DRIVER_ROLES.has(employee.role) ? incidentsByUser.get(employeeId) || [] : [],
       month,
       expectedWorkdays,

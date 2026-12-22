@@ -2,6 +2,7 @@
 // loại tài xế không đủ điều kiện, rồi chọn người mà chèn điểm mới vào tuyến đang có tốn thêm ít đường nhất.
 // Quãng đường tính theo đường chim bay (đủ để so sánh giữa các tài xế, không gọi dịch vụ ngoài).
 const { haversineMeters } = require('./routeOptimizer');
+const { kyQuyDangBat } = require('./kyQuy');
 
 // Mỗi tài xế đầy tải được cộng thêm ngần này km "phạt" để đơn không dồn hết cho một người.
 const LOAD_PENALTY_KM = 3;
@@ -52,7 +53,7 @@ function rejectionReason(driver, order, taskType) {
   if (taskType === 'delivery') {
     const collect = Number(order.cod_amount || 0)
       + (order.fee_payer === 'receiver' ? Number(order.shipping_fee || 0) : 0);
-    if (Math.max(itemValue, collect) > driver.availableDeposit) return 'không đủ ký quỹ';
+    if (kyQuyDangBat() && Math.max(itemValue, collect) > driver.availableDeposit) return 'không đủ ký quỹ';
   }
   const areas = String(driver.serviceAreas || '').split(',').map((area) => normalizeArea(area.trim())).filter(Boolean);
   const target = normalizeArea(taskType === 'pickup'

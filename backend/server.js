@@ -46,6 +46,7 @@ const {
 } = require('./utils/money');
 const { calculateShippingPrice, selectEffectiveRate, snapshotRate } = require('./services/shippingPricing');
 const { closePayrollPeriod, estimatePayroll, payrollError, validMonth } = require('./services/payroll');
+const { kyQuyDangBat } = require('./services/kyQuy');
 const { insertOrderItems, normalizeOrderItems, applyDeliveryItemScans } = require('./services/orderItems');
 const { reverseGeocodeGovap } = require('./services/reverseGeocode');
 const { timDiaChi } = require('./services/timDiaChi');
@@ -1054,6 +1055,7 @@ function respondWithTransitionError(res, error, messagePrefix = 'Không thể c�
 }
 
 async function reserveDriverWalletInTransaction(conn, driverId, orderId, amount, actor = null, ip = null) {
+  if (!kyQuyDangBat()) return; // Ký quỹ đang tắt: không khóa tiền, không chặn giao đơn.
   const reserveAmountVnd = parseMoney(amount);
   if (reserveAmountVnd <= 0n) return;
   const reserveAmount = reserveAmountVnd.toString();
@@ -7315,6 +7317,7 @@ app.get('/api/accountant/driver-wallets', (req, res) => {
 });
 
 app.post('/api/accountant/driver-wallets/:driverId/deposits', (req, res) => {
+  if (!kyQuyDangBat()) return res.status(410).json({ success: false, message: 'Hệ thống đã tắt chức năng ký quỹ.' });
   const driverId = Number(req.params.driverId);
   withTransaction(transactionPool, async (conn) => depositDriverWallet(conn, {
     driverId, amount: req.body.amount, note: req.body.note,
@@ -8475,6 +8478,9 @@ app.post('/api/hr/payroll/:userId/deductions', async (req, res) => {
     amount = parseMoney(req.body.amount);
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
+  }
+  if (type === 'security_deposit' && !kyQuyDangBat()) {
+    return res.status(410).json({ success: false, message: 'Hệ thống đã tắt chức năng ký quỹ.' });
   }
   if (!Number.isInteger(userId) || userId <= 0 || !validMonth(month)
     || !['security_deposit', 'advance'].includes(type)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { chooseDriver, insertionCostKm, isDue, taskOf } from '../services/autoDispatch';
 
 const warehouse = { lat: 10.82, lng: 106.68 };
@@ -7,6 +7,8 @@ const driver = (overrides) => ({
   availableDeposit: 0, serviceAreas: '', count: 0, weight: 0, position: null, stops: [], ...overrides
 });
 const order = { status: 'pending', shop_lat: 10.85, shop_lng: 106.68, weight_kg: 5, shop_address: 'Gò Vấp' };
+
+afterEach(() => { delete process.env.KY_QUY_ENABLED; });
 
 describe('auto dispatch', () => {
   it('picks the driver whose route needs the smallest detour', () => {
@@ -31,7 +33,14 @@ describe('auto dispatch', () => {
     expect(choice.reason).toContain('ngoài khu vực');
   });
 
-  it('requires enough deposit for cash on delivery', () => {
+  it('does not block delivery for missing deposit while deposits are off', () => {
+    const delivery = { receiver_lat: 10.85, receiver_lng: 106.68, cod_amount: 500000 };
+    const choice = chooseDriver(delivery, 'delivery', [driver({ role: 'delivery_driver', availableDeposit: 100000 })], warehouse);
+    expect(choice.driver).not.toBeNull();
+  });
+
+  it('requires enough deposit for cash on delivery when deposits are on', () => {
+    process.env.KY_QUY_ENABLED = 'true';
     const delivery = { receiver_lat: 10.85, receiver_lng: 106.68, cod_amount: 500000 };
     const choice = chooseDriver(delivery, 'delivery', [driver({ role: 'delivery_driver', availableDeposit: 100000 })], warehouse);
     expect(choice.reason).toContain('ký quỹ');

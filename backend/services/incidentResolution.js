@@ -1,6 +1,6 @@
 'use strict';
-
 const { query } = require('../utils/db');
+const { kyQuyDangBat } = require('./kyQuy');
 const { addMoney, parseMoney, subtractMoney } = require('../utils/money');
 const { OrderTransitionError, processDeliveryFailure } = require('./orderStateMachine');
 
@@ -85,7 +85,8 @@ async function resolveIncident(conn, {
     }
   }
 
-  if (driverAmount > 0n) {
+  // Ký quỹ tắt: khoản này không trừ vào ví mà tự được trừ vào lương khi chốt kỳ lương.
+  if (driverAmount > 0n && kyQuyDangBat()) {
     const wallets = await query(conn,
       'SELECT balance, reserved_balance FROM driver_wallets WHERE driver_id = ? FOR UPDATE',
       [Number(incident.driver_id)]);

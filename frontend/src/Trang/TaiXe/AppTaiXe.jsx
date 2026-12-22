@@ -379,7 +379,7 @@ function MotorcycleDriverApp() {
   const [walletLoading, setWalletLoading] = useState(true);
   const [walletLoadError, setWalletLoadError] = useState('');
   const [tienChoNop, setTienChoNop] = useState(0);
-  const [kyQuy, setKyQuy] = useState({ balance: 0, reserved: 0, available: 0 });
+  const [, setKyQuy] = useState({ balance: 0, reserved: 0, available: 0 });
   const [thuNhapThamKhao, setThuNhapThamKhao] = useState(null);
   const [dangOnline, setDangOnline] = useState(navigator.onLine);
   const [apiDisconnected, setApiDisconnected] = useState(false);
@@ -2126,16 +2126,6 @@ function MotorcycleDriverApp() {
 
           {tabHienTai === 'wallet' && (
             <div className="space-y-4 p-4">
-              <section className="rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-wider text-slate-400">Ký quỹ bảo đảm đơn COD</p>
-                <h2 className="mt-2 text-3xl font-black text-indigo-700">{kyQuy.balance.toLocaleString()} đ</h2>
-                <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                  <p className="rounded-lg bg-indigo-50 p-3 text-indigo-800">Đang giữ: <strong>{kyQuy.reserved.toLocaleString()} đ</strong></p>
-                  <p className="rounded-lg bg-emerald-50 p-3 text-emerald-800">Khả dụng: <strong>{kyQuy.available.toLocaleString()} đ</strong></p>
-                </div>
-                <p className="mt-3 text-xs text-slate-500">Ký quỹ được Kế toán cập nhật sau khi xác nhận nhận tiền. Phần đang giữ sẽ được giải phóng khi đơn được chuyển khoản, hoàn hàng hoặc kế toán xác nhận đã nhận COD tiền mặt.</p>
-                {kyQuy.available <= 0 && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs font-bold text-amber-800">Ký quỹ khả dụng đã hết; Kế toán cần xác nhận nạp thêm để nhận đơn COD mới.</p>}
-              </section>
               <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm">
                 <p className="text-xs font-black uppercase tracking-wider text-slate-400">Ví COD tiền mặt</p>
                 <h2 className="mt-2 text-3xl font-black text-emerald-700">{viTien.toLocaleString()} đ</h2>

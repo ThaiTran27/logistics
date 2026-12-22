@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import db from '../utils/db.js';
 import incidentService from '../services/incidentResolution.js';
 
 const { withTransaction } = db;
+
+afterEach(() => { delete process.env.KY_QUY_ENABLED; });
 const { FAILURE_REASON_BY_INCIDENT, resolveIncident } = incidentService;
 
 function createPool(seed = {}, options = {}) {
@@ -136,7 +138,22 @@ describe('incident resolution', () => {
     expect(state.audits).toHaveLength(1);
   });
 
+  it('leaves the wallet untouched while deposits are off so payroll deducts the claim', async () => {
+    const { pool, state } = createPool({
+      incident: { incident_type: 'lost_goods', fault_party: 'company', declared_value: '9000' }
+    });
+    await withTransaction(pool, (conn) => resolveIncident(conn, {
+      incidentId: 4, status: 'resolved', faultParty: 'driver',
+      driverDeductionAmount: '5000', salaryPenaltyAmount: '0',
+      reviewNote: 'Tài xế xác nhận làm mất kiện hàng', actor
+    }));
+    expect(state.wallet.balance).toBe('50000');
+    expect(state.walletTransactions).toHaveLength(0);
+    expect(state.incident.claim_amount).toBe('5000');
+  });
+
   it('writes a deposit deduction and a payroll penalty for a driver-at-fault incident', async () => {
+    process.env.KY_QUY_ENABLED = 'true';
     const { pool, state } = createPool({
       incident: { incident_type: 'lost_goods', fault_party: 'company', declared_value: '9000' }
     });
